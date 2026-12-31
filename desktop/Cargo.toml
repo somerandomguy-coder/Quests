@@ -1,0 +1,22 @@
+[package]
+name = "quests"
+version = "1.0.0"
+description = "A mission board for the PC. Your quests come from files an AI can write."
+edition = "2021"
+license = "MIT"
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+tauri = "2.13"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.41", features = ["bundled"] }
+chrono = "0.4"
+uuid = { version = "1", features = ["v4"] }
+dirs = "6"
+
+[profile.release]
+strip = true
+lto = "thin"

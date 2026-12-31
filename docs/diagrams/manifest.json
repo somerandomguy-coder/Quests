@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "preferences": {
+    "erd": "mermaid-erd"
+  },
+  "ignore": [
+    "desktop/ui/**",
+    "desktop/icons/**",
+    "docs/**",
+    "src/**"
+  ],
+  "diagrams": [
+    {
+      "id": "quest-files",
+      "title": "From a quest file to the mission board",
+      "type": "mermaid-flowchart",
+      "file": "docs/diagrams/quest-files.flowchart.mmd",
+      "description": "How quest files are read, which quests are skipped, and which ones reach the mission.",
+      "sources": [
+        "desktop/src/main.rs",
+        "desktop/src/quest_file.rs",
+        "desktop/src/rules.rs",
+        "desktop/src/store.rs"
+      ],
+      "sources_hash": "sha256:4a14dfa2d58dd53c"
+    },
+    {
+      "id": "database",
+      "title": "The quest database",
+      "type": "mermaid-erd",
+      "file": "docs/diagrams/database.erd.mmd",
+      "description": "The three tables in quests.db.",
+      "sources": [
+        "desktop/src/store.rs"
+      ],
+      "sources_hash": "sha256:1d096e7179b586f7"
+    }
+  ]
+}
