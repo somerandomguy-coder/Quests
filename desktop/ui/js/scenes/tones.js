@@ -1,4 +1,5 @@
 // The sounds of the scenes, made in code. Only loaded when somebody has turned sound on. Closed again after the scene.
+const CHORD = [293.66, 440, 587.33, 739.99, 880, 1108.73, 1318.51];
 export class Speaker {
   constructor(audio = new AudioContext()) {
     const a = (this.a = audio); this.next = 0;
@@ -77,7 +78,49 @@ export class Speaker {
   studs(t, length = 0.95) { for (let i = 0; i < 25; i++) { const q = i / 24, side = Math.sin(q * 6.28) * 0.6, at = t + length * (0.16 + 0.84 * (0.5 - 0.5 * Math.cos(q * 3.1))); this.hiss(at, 6200, 4800, 0.02, 0.03, { up: 0.002, q: 2, pan: [side, side] }); if (i % 3 === 0) this.pluck(at, 10 + (i / 3) % 6, 0.2, side); } }
   /** One bird, somewhere outside. */
   bird(t, k = 1) { for (const [at, a, b, l] of [[0, 2900, 3700, 0.07], [0.1, 3500, 2700, 0.09], [0.27, 3000, 3900, 0.06], [0.35, 3900, 3100, 0.05], [0.42, 3300, 4100, 0.11]]) this.tone(t + at, a, b, l, 0.022 * k, { up: 0.015, hall: 1.3 }); }
+  /** One hoof in dry snow: it gives way, then it holds. */
+  crunch(t, k = 1, side = 0) { const pan = [side, side]; this.tone(t, 118, 58, 0.16, 0.2 * k, { glide: 0.07, hall: 0.2 }); for (let i = 0; i < 9; i++) this.hiss(t + i * 0.011 + Math.random() * 0.007, 1500 + Math.random() * 1900, 900, 0.022, 0.2 * k * (1 - i / 12), { up: 0.002, q: 1.5, hall: 0.12, pan }); this.hiss(t + 0.03, 620, 340, 0.13, 0.17 * k, { up: 0.02, q: 0.8, hall: 0.15, pan }); }
+  /** A breath through the nose. */
+  sigh(t, length = 0.5, k = 1) { this.hiss(t, 700, 380, length, 0.15 * k, { up: length * 0.16, q: 0.7, hall: 0.3 }); this.hiss(t + 0.02, 1900, 900, length * 0.7, 0.045 * k, { up: length * 0.14, q: 0.9, hall: 0.3 }); this.tone(t, 92, 70, length * 0.8, 0.05 * k, { up: length * 0.2 }); }
+  /** A pen that doesn't lift: dry, and never quite even. */
+  quill(t, length = 1) { for (let i = 0; i < 13; i++) { const at = t + (i / 13) * length, side = Math.sin(i * 1.1) * 0.35; this.hiss(at, 2700 + 900 * Math.sin(i * 2.3), 3300 + 800 * Math.sin(i * 1.7 + 1), length / 8.5, 0.05 + 0.018 * Math.sin(i * 2.9), { up: length / 34, q: 1.5, hall: 0.15, pan: [side, side + 0.05] }); } this.hiss(t, 5600, 6800, length, 0.016, { up: length * 0.2, q: 1.2, hall: 0.15 }); }
+  /** The sky gets darker. */
+  dusk(t, length = 0.7) { this.hiss(t, 900, 240, length, 0.11, { up: length * 0.3, q: 0.5, hall: 0.8 }); for (const [f, v] of [[110, 0.07], [164.8, 0.045], [246.9, 0.022]]) this.tone(t + 0.05, f, f, 2.4, v, { up: 0.5, hall: 1 }); }
+  /** One very high tone, as if somebody ran a finger around a glass. */
+  glass(t, k = 1) { for (const [f, l, v, up] of [[1975.5, 2.6, 0.03, 0.16], [1979, 2.4, 0.022, 0.24], [2960, 1.9, 0.012, 0.3], [3951, 1.3, 0.006, 0.34], [987.8, 2.2, 0.014, 0.3]]) this.tone(t, f, f, l, v * k, { up, hall: 1.6 }); }
+  /** Wind with snow in it, from one side to the other. */
+  gale(t, length = 0.9) { this.hiss(t, 260, 760, length, 0.42, { up: length * 0.42, q: 0.9, hall: 0.5, pan: [0.7, -0.7] }); this.hiss(t + 0.04, 1300, 3100, length * 0.9, 0.11, { up: length * 0.4, q: 0.6, hall: 0.4, pan: [0.9, -0.8] }); this.hiss(t, 120, 190, length * 1.15, 0.3, { up: length * 0.45, q: 0.8 }); this.tone(t + 0.1, 380, 560, length * 0.8, 0.02, { up: length * 0.4, glide: length * 0.4, hall: 1 }); }
+  /** A dry little push from inside a sheet of paper. */
+  scratch(t, k = 1) { this.hiss(t, 1900, 2900, 0.06, 0.16 * k, { up: 0.006, q: 1.5, hall: 0.12 }); this.hiss(t + 0.07, 2500, 1700, 0.05, 0.09 * k, { up: 0.006, q: 1.5, hall: 0.12 }); this.tone(t, 168, 92, 0.09, 0.14 * k, { glide: 0.05, hall: 0.2 }); }
+  /** Paper that holds, and holds: single cracks, closer and closer together. */
+  creak(t, length = 0.6) { const n = 26; for (let i = 0; i < n; i++) { const q = (i / n) ** 0.62, f = 900 + 1500 * q + Math.random() * 500; this.hiss(t + q * length, f, f * 1.3, 0.022, 0.05 + 0.1 * q, { up: 0.002, q: 2.2, hall: 0.12 }); } this.tone(t, 96, 168, length, 0.13, { up: length * 0.8, type: "triangle", hall: 0.2 }); this.hiss(t, 320, 760, length, 0.07, { up: length * 0.85, q: 1.6, hall: 0.2 }); }
+  /** And then it tears. */
+  rip(t, length = 0.4, k = 1) {
+    this.hiss(t, 1100, 3400, length, 0.34 * k, { up: 0.012, q: 0.7, hall: 0.3, pan: [-0.1, 0.5] }); this.hiss(t + 0.01, 3200, 1500, length * 0.9, 0.2 * k, { up: 0.01, q: 0.9, hall: 0.3, pan: [0.1, -0.5] });
+    for (let i = 0; i < 30; i++) { const q = i / 30, side = (Math.random() * 2 - 1) * (0.2 + q * 0.8); this.hiss(t + q * length + Math.random() * 0.008, 1700 + Math.random() * 3200, 1400, 0.016, 0.24 * k * (1 - q * 0.5), { up: 0.0015, q: 1.8, hall: 0.2, pan: [side, side] }); } this.tone(t, 150, 58, 0.3, 0.3 * k, { glide: 0.1, hall: 0.4 });
+  }
+  /** Many small bells, somewhere above. */
+  chimes(t, length = 1.5, k = 1) { const all = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21]; for (let i = 0; i < 30; i++) { const q = i / 30, f = 1174.66 * 2 ** (all[Math.floor(Math.random() * all.length)] / 12), at = t + length * q ** 0.8 + Math.random() * 0.03, v = 0.022 * k * (1 - 0.55 * q); this.tone(at, f, f, 1.1 + Math.random() * 0.7, v, { up: 0.002, hall: 1.3 }); this.tone(at, f * 2.76, f * 2.75, 0.3, v * 0.35, { up: 0.002, hall: 0.9 }); } }
+  /** Two long horns, as low as the ground, a fifth apart. */
+  horns(t, length = 1.5) { for (const [at, f, v] of [[0, 73.42, 0.16], [0.07, 110, 0.12], [0.34, 146.83, 0.085]]) for (const d of [-0.35, 0.4]) this.tone(t + at, f * 0.985 + d, f + d, length - at * 0.5, v, { type: "sawtooth", through: 430 + at * 700, up: 0.17, glide: 0.16, hall: 0.9 }); this.hiss(t, 180, 240, length, 0.06, { up: 0.3, q: 1.2, hall: 0.8 }); }
+  /** A very large cloth, very close. */
+  sail(t, length = 0.8) { this.hiss(t, 210, 620, length * 0.6, 0.5, { up: length * 0.3, q: 0.6, hall: 0.3, pan: [0.9, -0.4] }); this.hiss(t + length * 0.34, 760, 260, length * 0.8, 0.34, { up: length * 0.24, q: 0.6, hall: 0.3, pan: [0.3, -0.9] }); for (let i = 0; i < 6; i++) this.hiss(t + 0.06 + i * length * 0.12, 1300 + i * 90, 700, 0.07, 0.07, { up: 0.012, q: 1, hall: 0.2, pan: [0.6 - i * 0.25, 0.4 - i * 0.25] }); this.tone(t, 58, 44, length, 0.2, { up: length * 0.35 }); }
   /** Ended early: everything goes quiet in a moment. */
+  // ---------- Level 85 ----------
+  /** A room without walls. */
+  deep(t, length = 2) { this.tone(t, 55, 54, length + 1.2, 0.13, { up: length * 0.4, hall: 1.4 }); this.tone(t + 0.1, 82.6, 82.2, length + 0.8, 0.045, { up: length * 0.5, hall: 1.6 }); this.hiss(t, 210, 160, length + 0.6, 0.05, { up: length * 0.4, q: 0.5, hall: 1.2 }); }
+  /** What nobody has lit yet answers the lamp, hardly to be heard. */
+  specks(t, length = 1) { for (let i = 0; i < 9; i++) { const at = t + (i / 9) * length + Math.random() * 0.07, f = 2349 + Math.random() * 2600; this.tone(at, f, f, 0.22, 0.0065, { up: 0.002, hall: 1.8 }); } }
+  /** The seven, each higher than the one before. Together they're a chord. */
+  star(t, i = 0, k = 1) { const f = CHORD[i]; for (const [m, l, v, up] of [[1, 3.4 - i * 0.22, 0.082, 0.006], [1.003, 3, 0.03, 0.05], [2, 1.7, 0.026, 0.004], [3.01, 0.7, 0.012, 0.003]]) this.tone(t, f * m, f * m, l, v * k * (1 - i * 0.055), { up, hall: 1.5 }); this.hiss(t, 7200, 5200, 0.03, 0.02 * k, { up: 0.002, q: 2, hall: 0.8 }); }
+  gather(t, length = 0.5) { this.hiss(t, 1400, 380, length, 0.1, { up: length * 0.7, q: 0.7, hall: 0.8, pan: [0, 0] }); for (const [i, f] of CHORD.entries()) this.tone(t + i * 0.014, f * 1.06, f, length + 0.5, 0.017, { up: length * 0.8, glide: length, hall: 1.2 }); }
+  crown(t) { for (const [f, l, v] of [[146.83, 2.6, 0.13], [293.66, 2.2, 0.06], [587.33, 1.6, 0.03], [73.42, 1.8, 0.16]]) this.tone(t, f, f * 0.999, l, v, { up: 0.012, hall: 1.3 }); this.hiss(t, 4800, 2600, 0.12, 0.035, { up: 0.004, q: 1.2, hall: 1 }); }
+  /** A flock of birds made of paper, from both sides to the middle. */
+  paper(t, length = 1) { for (let i = 0; i < 64; i++) { const q = i / 64, at = t + q * length * 0.92 + Math.random() * 0.05, side = (i % 2 ? 1 : -1) * (1 - q * 0.75), v = 0.03 + 0.045 * Math.sin(Math.PI * q ** 0.8); this.hiss(at, 2000 + Math.random() * 1700, 1300 + Math.random() * 900, 0.045 + Math.random() * 0.03, v, { up: 0.01, q: 1, hall: 0.35, pan: [side, side * 0.6] }); } this.hiss(t, 380, 760, length, 0.07, { up: length * 0.6, q: 0.6, hall: 0.5 }); }
+  fold(t) { this.hiss(t, 900, 170, 0.34, 0.24, { up: 0.16, q: 0.6, hall: 0.5 }); this.tone(t + 0.2, 84, 44, 0.5, 0.26, { up: 0.02, glide: 0.2, hall: 0.6 }); }
+  unfurl(t) { this.tone(t, 62, 33, 1.9, 0.5, { up: 0.05, glide: 0.5, hall: 0.9 }); this.hiss(t, 150, 900, 0.7, 0.55, { up: 0.2, q: 0.5, hall: 0.8 }); this.hiss(t + 0.22, 800, 200, 0.9, 0.24, { up: 0.16, q: 0.5, hall: 0.9 }); for (const m of [-1, 1]) for (let i = 0; i < 18; i++) { const q = i / 18; this.hiss(t + 0.06 + q * 0.34 + Math.random() * 0.02, 1500 + 1700 * q, 2600 + 900 * q, 0.06, 0.06 * (1 - q * 0.5), { up: 0.012, q: 1.1, hall: 0.4, pan: [m * q * 0.5, m * (0.3 + q * 0.6)] }); } for (const [i, f] of CHORD.entries()) for (const d of [-0.5, 0.5]) this.tone(t + 0.1, f / 2 + d * 0.4, f / 2 + d * 0.4, 2.9, 0.026 - i * 0.0018, { type: "triangle", through: 1700, up: 0.34, hall: 1.3 }); }
+  /** Eighty-four times a star, faster than anybody can count. */
+  calls(t, length = 0.9) { for (let i = 0; i < 46; i++) { const q = (i / 46) ** 0.85, f = CHORD[Math.floor(Math.random() * 7)] * (Math.random() < 0.55 ? 2 : 4), at = t + q * length + Math.random() * 0.02; this.tone(at, f, f, 0.9 + Math.random() * 0.8, 0.014 * (1 - q * 0.45), { up: 0.003, hall: 1.6 }); } }
   fade() { this.next = 1e9; this.out.gain.setTargetAtTime(0.0001, this.a.currentTime, 0.12); }
   stop() { this.fade(); setTimeout(() => this.a.close().catch(() => {}), 500); }
 }

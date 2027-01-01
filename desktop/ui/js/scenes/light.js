@@ -101,7 +101,7 @@ vec3 metal(float kind, vec2 slope, vec2 px, float deep, vec3 P){ return kind < 1
 /** A print: ink and paper from one picture, metal from a plate under it (red: how much, green: how high). */
 const PRINT = `${TOOLS}${METAL}
 in vec2 uv, loc; in vec3 world; out vec4 result;
-uniform sampler2D uInk, uPlate; uniform vec2 uHas, uTexel, uView; uniform float uBoost, uSoak, uGrain, uKind, uDetail, uLampR, uAlpha, uScale, uEdge, uClipR, uRoundR, uGlow;
+uniform sampler2D uInk, uPlate; uniform vec2 uHas, uTexel, uView; uniform float uBoost, uSoak, uGrain, uKind, uDetail, uLampR, uAlpha, uScale, uEdge, uClipR, uRoundR, uGlow, uSmear;
 uniform float uUncover, uWorn; uniform vec4 uClip, uRound, uWave, uRim; uniform mat3 uToCard; uniform vec3 uTint, uHeat, uRimColor, uFlat; uniform vec2 uAfter;
 void main(){
   float show = uAlpha;
@@ -112,6 +112,7 @@ void main(){
   float front = 0., hot = 0., r = 0.;
   if (uWave.w > 0.) { r = distance(loc, uWave.xy); float e = uWave.z - r; hot = smoothstep(-uWave.w*.12, 0., e)*exp(-max(e,0.)/uWave.w); float in_ = smoothstep(-2., uWave.w*.3, e); lit *= mix(uAfter.x, uAfter.y, in_); front = in_; if (uUncover > 0.) show *= in_; else if (uUncover < 0.) show *= 1. - in_; }
   vec4 ink = uHas.x > 0. ? texture(uInk, uv) : vec4(0.);
+  if (uSmear != 0. && uHas.x > 0.) { for (float i = -4.; i < 5.; i++) if (i != 0.) ink += texture(uInk, uv + vec2(0., uSmear*(i + hash(gl_FragCoord.xy) - .5)/8.)); ink /= 9.; } // too fast for the eye
   vec3 c = ink.rgb*(uRoom + lit*uSoak)*uTint; float a = ink.a;
   if (uFlat.r >= 0.) c = uFlat*a;
   if (uRim.w > 0.) { float out_ = 1. - texture(uInk, uv + uRim.xy).a; c += uRimColor*a*smoothstep(.15,.9,out_); }
@@ -399,6 +400,182 @@ void main(){
   o = vec4(c, max(s.a, 0.));
 }`;
 
+/** Paper that turns out to be snow: flat tones, as in a print made from wood. Dusk runs down over it like a wet brush, and the picture grows over the edge of the card. */
+const SNOW = `${TOOLS}
+in vec2 uv, loc; in vec3 world; out vec4 result;
+uniform vec4 uNow, uMove; uniform float uAlpha, uTime, uShade; // now: how far it reaches beyond the card, how far the dusk has come (0 to 1), where the snow begins, how cold. move: where the far things are, how large, and how much they lag behind
+float fbm(vec2 p){ return noise(p)*.5 + noise(p*2.03 + 7.)*.27 + noise(p*4.1 + 3.)*.15 + noise(p*8.3 + 11.)*.08; }
+void main(){
+  float d = box(loc, vec4(-50.,-84.,50.,84.), 3.4), px = fwidth(loc.x), show = clamp(.5 - d/px, 0., 1.);
+  if (uNow.x > 0.) { float e = d - uNow.x*1.2 + fbm(loc*.045 + 3.)*46. + fbm(loc*.2)*9.; show = max(show, clamp(.5 - e/max(px, 1.6), 0., 1.)); }
+  show *= uAlpha; if (show < .003) discard;
+  vec2 p = (loc - uMove.xy)/uMove.z; float g = uNow.z;
+  vec3 paper = vec3(.963,.931,.857) + (noise(loc*vec2(1.3,7.)) - .5)*.016 + (noise(loc*2.9 + 40.) - .5)*.012;
+  // The sky: three inks, laid on wet, and the grain of the wood in them.
+  float h = clamp((g - p.y)/118., 0., 1.4), grain = noise(vec2(p.x*.035 + fbm(p*.03)*1.6, p.y*.85))*.6 + noise(vec2(p.x*.09, p.y*2.6))*.4;
+  vec3 sky = mix(vec3(.70,.775,.80), vec3(.44,.545,.605), smoothstep(.0, .42, h)); sky = mix(sky, vec3(.185,.255,.33), smoothstep(.34, 1.15, h)); sky *= 1. + (grain - .5)*.13*smoothstep(.05,.5,h);
+  // Two banks of snow.
+  float far_ = g + (noise(vec2(p.x*.028, 2.)) - .5)*9. + (noise(vec2(p.x*.11, 5.)) - .5)*2., near_ = g + 15. + (noise(vec2(p.x*.02 + 4., 8.)) - .5)*12. + (noise(vec2(p.x*.09, 1.)) - .5)*2.2, w = fwidth(p.y);
+  vec3 c = mix(sky, vec3(.775,.84,.865) + .05*smoothstep(0., 9., p.y - far_), smoothstep(-w, w, p.y - far_));
+  c = mix(c, vec3(.90,.93,.935) - .15*smoothstep(8., 62., p.y - near_ + (noise(vec2(p.x*.03, 9.)) - .5)*20.), smoothstep(-w, w, p.y - near_));
+  float hollow = fbm(vec2(p.x*.03, p.y*.13) + 20.); c -= vec3(.055,.035,.022)*smoothstep(.52, .6, hollow)*smoothstep(0., 12., p.y - near_);
+  c = mix(c, c*vec3(.93,.97,1.02), uNow.w);
+  float front = mix(-170., g + 136., uNow.y), wet = smoothstep(26., -14., p.y - front + (fbm(vec2(p.x*.06, p.y*.02)) - .5)*34.); c = mix(paper, c, wet);
+  vec2 v = loc/vec2(215., 150.); c *= 1. - uShade*smoothstep(.25, 1.5, dot(v,v));
+  result = vec4(c, 1.)*show;
+}`;
+/** Snow that the wind drives over everything. */
+const GUST = `${TOOLS}
+in vec2 uv, loc; out vec4 result; uniform vec4 uNow; uniform vec3 uTint; // now: how far it has blown, how dense, how hard the edges, -
+float fbm(vec2 p){ return noise(p)*.5 + noise(p*2.03 + 7.)*.27 + noise(p*4.1 + 3.)*.15 + noise(p*8.3 + 11.)*.08; }
+void main(){
+  vec2 p = loc; p.y += sin(p.x*.011 + uNow.x*2.)*16. + p.x*.1; float go = uNow.x*420.;
+  vec2 q = vec2((p.x + go)*.0085, p.y*.032); vec2 warp = vec2(fbm(q*1.2 + 3.), fbm(q*1.2 + 9.)) - .5;
+  float n = fbm(q + warp*1.5), m = fbm(vec2((p.x + go*1.5)*.013, p.y*.075) + warp*2. + 30.), e = .035;
+  float top = 1.02 - uNow.y*1.06, w = fwidth(n)*1.2 + .004, a = smoothstep(top - w, top + w, n), b = smoothstep(top + .13, top + .13 + w*1.5, n + (m - .5)*.5);
+  float line = noise(vec2((p.x + go*2.1)*.007, p.y*.5)), s = smoothstep(.9 - uNow.y*.22, .95 - uNow.y*.2, line)*min(1., uNow.y*2.);
+  vec3 c = mix(uTint*.86, uTint, b); c = mix(c, uTint*1.13, s*.9); a = max(a, s*min(1., uNow.y*1.6)); result = vec4(c*a, a);
+}`;
+/** A flake: a small round piece of paper with an edge. */
+const FLAKE = `#version 300 es
+precision highp float; in vec2 q; in vec4 c; out vec4 result;
+void main(){ float r = length(q), a = atan(q.y, q.x), e = .88 + .05*sin(a*3. + c.r*40.) + .035*sin(a*5. + 2.), w = max(fwidth(r), .02)*1.2; float f = 1. - smoothstep(e - w, e, r); if (f < .004) discard; result = vec4(c.rgb*c.a, c.a)*f; }`;
+
+/** The page is only paper. `uMode` 0 takes away what isn't page any more, 1 is the light that lies on the page, and the torn edge. All in window pixels. */
+const TEAR = `
+uniform vec4 uTear, uRag; // tear: how deep it lies, how far the page has fallen, and from where to where it's torn. rag: how ragged, how wide the white edge, how large everything is
+float rag(float x){ x /= uRag.z; return uRag.z*uRag.x*((noise(vec2(x*.03, 3.))-.5)*13. + (noise(vec2(x*.13, 8.))-.5)*6. + (noise(vec2(x*.7, 1.))-.5)*2.4); }
+uniform vec4 uDim, uSpot; // dim: how dark the page gets, outside and inside of the light, and how soft its edge is
+float dusk(vec2 p){ vec2 q = (p - uSpot.xy)/uSpot.zw; return mix(uDim.x, uDim.y, smoothstep(1. + uDim.z, 1. - uDim.z, length(q))); }`;
+const RIFT = `${TOOLS}${TEAR}
+in vec2 uv, loc; in vec3 world; out vec4 result;
+uniform float uMode, uScale; uniform vec2 uView; uniform vec4 uCard, uCardAt; uniform vec3 uSpill; // card: how dark its shadow is, how soft
+void main(){
+  vec2 p = gl_FragCoord.xy/uScale - uView*.5; p.y = -p.y;
+  float e = uTear.x + uTear.y + rag(p.x), w = 1.1/uScale, in_ = smoothstep(-1., 1., p.x - uTear.z)*smoothstep(1., -1., p.x - uTear.w)*smoothstep(2., 12., uTear.w - uTear.z), up = smoothstep(w, -w, p.y - e), page = 1. - in_*up;
+  if (uMode < .5) { result = vec4(0., 0., 0., page); return; }
+  if (page < .003) discard;
+  float dark = dusk(p);
+  if (uCard.x > 0.) { float d = box(p - vec2(0., uCard.z), uCardAt, 3.*uRag.z); dark = 1. - (1. - dark)*(1. - uCard.x*(d > 0. ? exp(-d/uCard.y) : 0.)*step(0., box(p, uCardAt, 3.*uRag.z))); }
+  // The light that falls through the gap, and the grain it finds on the way.
+  float below = max(p.y - e, 0.), wide = (uTear.w - uTear.z)*.5 + 1., x = (p.x - (uTear.z + uTear.w)*.5)/wide, fall = in_*smoothstep(0., 90.*uRag.z, min(p.x - uTear.z, uTear.w - p.x))*exp(-below/(70.*uRag.z))*.75 + exp(-below/(230.*uRag.z) - max(e - p.y, 0.)/(16.*uRag.z))*exp(-x*x*1.2)*.5;
+  float ray = .72 + .5*noise(vec2(p.x/(26.*uRag.z) - below*x*.012/uRag.z, 2.)); vec3 add = uSpill*fall*mix(1., ray, smoothstep(0., 60.*uRag.z, below));
+  // The torn edge: white, with the fibres still in it.
+  float white = rag(p.x + 400.) *.5 + uRag.z*uRag.y*(1. + .7*noise(vec2(p.x/uRag.z*.21, 30.)) + .45*(noise(vec2(p.x/uRag.z*1.3, 50.))-.5)), f = in_*smoothstep(w, -w, p.y - e - white), fiber = noise(vec2(p.x*.9/uRag.z, p.y*.16/uRag.z))*.5 + noise(vec2(p.x*.24/uRag.z + p.y*.3/uRag.z, 7.))*.5;
+  float under = in_*(1. - f)*.42*exp(-max(p.y - e - white, 0.)/(3.2*uRag.z));
+  dark = 1. - (1. - dark)*(1. - under); vec3 edge = vec3(1., .985, .95)*(.86 + .2*fiber); edge = mix(edge, edge*vec3(1.08,1.,.84), smoothstep(0., .6, uSpill.r));
+  result = vec4(mix(add, edge, f), mix(dark, 1., f))*page;
+}`;
+/** The part above the tear: a sheet that rolls up towards you. Drawn without a list of corners: 96 by 40 fields. */
+const FLAP_V = `#version 300 es
+precision highp float;
+layout(location=0) in vec2 none;
+float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
+float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
+uniform vec4 uTear, uRag, uRoll; uniform vec2 uView; uniform float uFar, uTime; // roll: how far it's rolled up, how wide the roll is, how soft its beginning beside the end of the tear, how much the wind shakes it
+out vec2 at, more; out float turn;
+void main(){
+  int i = gl_VertexID/6, c = gl_VertexID%6; vec2 g = vec2(float(i%96), float(i/96)) + vec2(c == 1 || c == 2 || c == 4 ? 1. : 0., c == 2 || c == 4 || c == 5 ? 1. : 0.);
+  float x = mix(-uView.x*.5 - 4., uView.x*.5 + 4., g.x/96.), high = uTear.x + uView.y*.5 + 16.*uRag.z, s = high*pow(g.y/40., .8), in_ = min(x - uTear.z, uTear.w - x), a = uRoll.x*smoothstep(0., uRoll.z, in_)*(.93 + .14*noise(vec2(x*.006/uRag.z, 4.)));
+  a += uRoll.w*a*(noise(vec2(x*.011/uRag.z - uTime*3.2, uTime*1.7)) - .5); float start = high*(1. - a), r = uRoll.y*(.8 + .4*noise(vec2(x*.004/uRag.z, 9.))), y = s, z = 0.; turn = 0.;
+  if (s > start && a > .001) { float d = s - start, k = d/r; turn = min(k, 3.14159); if (k < 3.14159) { y = start + r*sin(k); z = r*(1. - cos(k)); } else { y = start - (d - 3.14159*r); z = 2.*r + (d - 3.14159*r)*.12; } }
+  at = vec2(x, s - uView.y*.5); more = vec2(in_, s - start); gl_Position = vec4(vec2(x, y - uView.y*.5)*2./uView*vec2(1., -1.), 0., 1. - z/uFar);
+}`;
+const FLAP = `${TOOLS}${TEAR}
+in vec2 at, more; in float turn; out vec4 result; uniform sampler2D uInk; uniform vec4 uPhoto, uRoll; uniform vec3 uGlow; uniform float uScale;
+void main(){
+  float e = uTear.x + rag(at.x), px = .7/uScale; float a = smoothstep(-px, px, e - at.y)*smoothstep(-3., -1.5, more.x)*smoothstep(2., 12., uTear.w - uTear.z); if (a < .003) discard;
+  float n = cos(turn), near = at.y - e; vec2 q = (at - uPhoto.xy)/uPhoto.zw; vec4 front = texture(uInk, q); vec3 c = (vec3(.085,.15,.125)*(.9 + .2*noise(at*.7))*(1. - front.a) + front.rgb)*(1. - dusk(at + vec2(0., uTear.y)));
+  float fiber = noise(at*vec2(.5,.12)/uRag.z)*.6 + noise(at*vec2(.06,.9)/uRag.z)*.4; vec3 back = vec3(.93,.875,.765)*(.9 + .16*fiber);
+  // White where it's torn, on both sides.
+  float white = smoothstep(-uRag.y*uRag.z*(1.1 + .8*noise(vec2(at.x*.2/uRag.z, 60.))), -uRag.y*uRag.z*.5, near);
+  if (n >= 0.) { c *= .5 + .5*n; c *= 1. - .35*smoothstep(-30.*uRag.z, 0., more.y)*step(more.y, 0.)*smoothstep(0., .1, uRoll.x)*smoothstep(0., uRoll.z*.5, more.x); c = mix(c, vec3(1.,.985,.95), white*.9); }
+  else { c = back*(.52 + .5*pow(-n, .7)); c = mix(c, vec3(1.,.985,.95), white*.9); }
+  c += c*uGlow*(n >= 0. ? .3*smoothstep(-130.*uRag.z, 0., more.y)*smoothstep(0., uRoll.z*.7, more.x) + .9*(1. - n) : .9 + .7*(1. + n)); result = vec4(c, 1.)*a;
+}`;
+/** A long silk band with two sides: red outside, cream inside, a fine gold edge. Thin enough it's only a red line. */
+const SILK_V = `#version 300 es
+layout(location=0) in vec3 iP; layout(location=1) in vec2 iUv; layout(location=2) in vec2 iT; layout(location=3) in vec2 iMore;
+uniform vec3 uCam; uniform vec2 uView; uniform float uFar; out vec2 uv, kind, more;
+void main(){ uv = iUv; kind = iT; more = iMore; vec2 p = (iP.xy - uCam.xy)*uCam.z; gl_Position = vec4(p*2./uView*vec2(1., -1.), 0., 1. - iP.z*uCam.z/uFar); }`;
+const SILK = `${TOOLS}
+in vec2 uv, kind, more; out vec4 result; uniform float uScale, uTime, uAlpha; uniform vec4 uLook; // uv: how far along, and across from -1 to 1. kind: which side you see, and how wide it is here. more: how dark, how much of it there is. look: how wide the black line is, how much gold, how bright, how wide the cream edge
+void main(){
+  float half_ = kind.y*.5, d = half_*(1. - abs(uv.y)), px = .75/uScale, a = smoothstep(0., px*1.6, d)*uAlpha*more.y; if (a < .003) discard;
+  float side = kind.x, l = uv.x/max(uLook.x, .01), fine = smoothstep(7.*uLook.x, 14.*uLook.x, kind.y);
+  vec3 red = vec3(.60,.118,.095), cream = vec3(.965,.925,.83), c = side > 0. ? red : cream;
+  // Folds: long soft ones, and a few strokes of ink where it turns away.
+  float wave = sin(l*.055 + uv.y*.8 - uTime*2.) + .6*sin(l*.021 + 2. - uv.y*.5), flat_ = abs(side); c *= mix(.56, 1.06, smoothstep(.05, .75, flat_)) + .075*wave*fine;
+  float mark = fine*smoothstep(.62, .2, flat_)*smoothstep(.35, .6, noise(vec2(l*.02, uv.y*5.)))*.6; c = mix(c, side > 0. ? vec3(.2,.03,.03) : vec3(.62,.5,.33), mark*smoothstep(1., .75, abs(uv.y)));
+  float line = uLook.x*fine, gold = line + uLook.x*uLook.y*fine; vec3 metal = mix(vec3(.70,.43,.12), vec3(1.25,.93,.45), smoothstep(-.2, 1., sin(l*.05 - uTime*3.) *.6 + wave*.4)); c = mix(metal, c, smoothstep(gold - px, gold + px, d)); c = mix(vec3(.10,.085,.075), c, smoothstep(line - px, line + px, d));
+  result = vec4(c*uLook.z*more.x, 1.)*a;
+}`;
+/** High above: a sky printed in a few inks, bands of gold mist, and light that for once comes from above. */
+const HEAVEN = `${TOOLS}
+in vec2 uv, loc; in vec3 world; out vec4 result; uniform vec4 uNow, uSun; uniform float uAlpha; uniform vec3 uTint; // now: seconds, how far there's still to go, how bright the light is, how far away the picture's edge is. sun: where it comes from, how wide
+float band(vec2 p, float row, float high, float cell, float seed){ // soft long bars with round ends, as on old screens
+  float y = floor(p.y/row), best = 0.; for (float j = -1.; j < 2.; j++) { float r = y + j, h = hash(vec2(r, seed)), s = (hash(vec2(r, seed + 4.)) - .5)*2.; vec2 q = vec2(p.x + h*cell*3. + s*uNow.x*1.1, p.y - (r + .5 + (h - .5)*.5)*row); float i = floor(q.x/cell), k = hash(vec2(i, r + seed*3.)); q.x -= (i + .5)*cell; float half_ = cell*(.16 + .3*k); float d = length(vec2(max(abs(q.x) - half_, 0.), q.y)) - high*(.5 + .5*hash(vec2(i + 7., r))); best = max(best, step(.42, k)*smoothstep(.12, -.12, d)); } return best; }
+void main(){
+  vec2 p = loc; float h = clamp((p.y + uNow.w*.9)/(uNow.w*1.8), 0., 1.), grain = (noise(vec2(p.x*.05 + noise(p*.05)*1.5, p.y*1.1)) - .5) + .6*(noise(vec2(p.x*.16, p.y*3.4)) - .5);
+  vec3 top = vec3(.235,.43,.50), mid = vec3(.56,.69,.66), low = vec3(.965,.83,.55), c = mix(top, mid, smoothstep(0., .45, h)); c = mix(c, low, smoothstep(.34, .95, h)); c *= 1. + grain*.085;
+  vec2 v = p - uSun.xy; float r = length(v), ang = atan(v.x, v.y);
+  float ray = smoothstep(.38, .62, noise(vec2(ang*6.5, uNow.x*.16))) *.6 + smoothstep(.45, .6, noise(vec2(ang*17. + 4., uNow.x*.22)))*.4; c += vec3(.95,.76,.42)*uNow.z*(ray*.24*smoothstep(uSun.z*3.6, uSun.z*.6, r) + .62*exp(-r*r/(uSun.z*uSun.z)));
+  vec2 q = vec2(p.x, p.y + uNow.y*.34); float calm = 1. - .92*smoothstep(.5, 3., uSun.w), far_ = calm*band(q, 13., 2.4, 46., 1.); c = mix(c, mix(c, vec3(.985,.92,.74), .6), far_*.75); q = vec2(p.x + 20., p.y + uNow.y*.55); float near_ = calm*band(q, 21., 3.1, 64., 5.); c = mix(c, mix(c, vec3(1.,.95,.8), .75), near_*.8);
+  c = mix(c, mix(vec3(.74,.81,.77), vec3(.93,.87,.72), h)*(1. + .05*sin(p.x*.05 + 2.)), .72*smoothstep(.5, 3.4, uSun.w)); // at full speed there's only mist
+  result = vec4(c*uTint, 1.)*uAlpha;
+}`;
+/** Silk that passes so close that there's nothing else for a moment. */
+const WIPE = `${TOOLS}
+in vec2 uv, loc; in vec3 world; out vec4 result; uniform vec4 uNow; uniform vec3 uTint; // now: where its first and its last edge are, seconds, how large a unit is
+void main(){
+  vec2 dir = normalize(vec2(-1., -.42)); float u = uNow.w, d = dot(loc, dir)/u, e = dot(loc, vec2(-dir.y, dir.x))/u, t = uNow.z;
+  float w1 = sin(e*.085 + t*7.)*4.5 + sin(e*.031 - t*4.)*8., w2 = sin(e*.07 + t*6. + 2.)*5. + sin(e*.027 - t*3. + 1.)*9., a = d - uNow.x - w1, b = d - uNow.y - w2, px = fwidth(d); float show = smoothstep(px, -px, a)*smoothstep(-px, px, b); if (show < .003) discard;
+  float q = (d - uNow.y)/max(uNow.x - uNow.y, 1.), s = d - t*150. + sin(e*.06 + t*5.)*5. + noise(vec2(e*.05, d*.04 - t*6.))*9., f = sin(s*.22)*.5 + .5, g = sin(s*.093 + 1.3)*.5 + .5, fold = f*.55 + g*.45;
+  vec3 c = vec3(.60,.118,.095)*(.46 + .74*fold*fold) + vec3(.12,.06,.04)*pow(fold, 7.); c *= 1. - .45*smoothstep(.16, .0, f)*smoothstep(.5, .2, g);
+  float turned = smoothstep(.5, 0., -a/15. - .15*sin(e*.05 + t*3.)); c = mix(c, vec3(.93,.865,.74)*(.66 + .4*smoothstep(-16., 0., a)), smoothstep(.45, .55, turned)); float crease = smoothstep(.05, 0., abs(turned - .5)); c *= 1. - .75*crease;
+  float edge = min(-a, b); vec3 metal = mix(vec3(.66,.40,.11), vec3(1.15,.86,.42), smoothstep(-.4, 1., sin(e*.16 + t*9.))); c = mix(metal, c, smoothstep(2.1 - px, 2.1 + px, edge)); c = mix(vec3(.10,.085,.075), c, smoothstep(.55 - px, .55 + px, edge));
+  result = vec4(c*uTint, 1.)*show;
+}`;
+
+/** Dark blue metal as large as the window. A few lights go over it, each with a place, a reach and a strength: the first is a warm lamp, the others are cold. `uTide` is how far the night has gone back from the card again. */
+const DEEP = `${TOOLS}
+in vec2 uv, loc; in vec3 world; out vec4 result;
+uniform vec4 uL[8], uTide, uCard; uniform vec3 uWarm, uCold, uNow; // now: how much of it there is, how much far light, and 1 if it's only on the card
+float cloud(vec2 p){ float v = 0., a = .5; for (int i=0;i<4;i++) { v += a*noise(p); p = p*2.07 + 11.3; a *= .5; } return v; }
+void main(){
+  vec2 p = loc; float edge = box(p, uCard, 3.4), a = uNow.x*smoothstep(0., 1., clamp((edge - uTide.x)/uTide.y, 0., 1.))*(1. - uNow.z*smoothstep(-.3, .1, edge)); if (a < .002) discard;
+  float brush = noise(vec2(p.x*.16, p.y*5.))*.6 + noise(vec2(p.x*.5 + 9., p.y*13.))*.4, dent = noise(p*.22) - .5;
+  vec3 c = vec3(.0062,.0078,.0150)*(.75 + .5*noise(p*.021 + 3.));
+  for (int i=0;i<8;i++) { if (uL[i].w < .002) continue; vec2 d = p - uL[i].xy; float r = length(d)/uL[i].z + dent*.16, f = uL[i].w*exp(-r*r*1.5)*(.80 + .40*brush)*(1. + .35*dent); c += (i == 0 ? uWarm : uCold)*f*(.34 + .66*exp(-r*r*3.)); }
+  if (uNow.y > 0.) { float far = cloud(p*.017 + vec2(3.1, 7.7)), way = (p.x*.42 + p.y + 24.*(cloud(p*.011) - .5))/58.; c += mix(vec3(.030,.040,.105), vec3(.085,.055,.120), far)*exp(-way*way)*far*far*3.2*uNow.y; }
+  result = vec4(c*a, a);
+}`;
+/** Little dots, pressed into that metal, and each can become a star. iA: place, size, how near. iB: when it lights up, its colour, its own number, its shape: 0 is round, 1 has four points. */
+const PRICK_V = `#version 300 es
+layout(location=0) in vec2 a; layout(location=1) in vec4 iA; layout(location=2) in vec4 iB;
+uniform mat4 uM; uniform vec3 uCam, uEye, uWarm, uCold; uniform vec2 uView; uniform float uFar; uniform vec4 uL[8], uWind, uNow, uTide, uCard; // eye: what it looks at, and how near it is. wind: from where, how far it has come, how hard it blows. now: seconds, how much of the dots and of the stars there is, and how much of it lies beyond the card
+out vec2 q, dir; out vec3 warm, cold, star; flat out vec3 form;
+float box(vec2 p, vec4 b, float r){ vec2 c = (b.xy+b.zw)*.5, d = abs(p-c) - (b.zw-b.xy)*.5 + r; return length(max(d,0.)) + min(max(d.x,d.y),0.) - r; }
+void main(){
+  vec2 p = uEye.xy + (iA.xy - uEye.xy)*(1. + (uEye.z - 1.)*iA.w); vec2 off = p - uWind.xy; float l = length(off), far = (l - uWind.z)/26., blow = uWind.w*exp(-far*far)*(.5 + iA.w); p += off/max(l, 1.)*blow;
+  float glint = uWind.w*.075*exp(-far*far*2.); dir = -off/max(l, 1.)*glint; warm = vec3(0.); cold = uCold*glint; // as the wind goes by, each of them catches the light once
+  for (int i=0;i<8;i++) { if (uL[i].w < .002) continue; vec2 d = uL[i].xy - p; float r = length(d)/(uL[i].z*1.45), f = uL[i].w*exp(-r*r*1.4)*1.25; dir += d/max(length(d), 2.)*f; if (i == 0) warm += uWarm*f; else cold += uCold*f; }
+  float d = box(p, uCard, 3.4), here = (d < 0. ? 1. : uNow.w)*smoothstep(0., 1., clamp((d - uTide.x)/uTide.y, 0., 1.)), age = uNow.x - iB.x, on = smoothstep(0., .05, age)*here*uNow.z, flash = exp(-max(age, 0.)*4.5), tw = .86 + .14*sin(uNow.x*(2.2 + iB.z*3.) + iB.z*50.);
+  star = mix(mix(vec3(.62,.80,1.22), vec3(.80,.70,1.20), smoothstep(.3,.6,iB.y)), vec3(1.22,.98,.64), smoothstep(.72,.9,iB.y))*on*(smoothstep(.35, 1.25, iA.z)*.9 + .1 + 1.6*flash)*tw; warm *= uNow.y*here; cold *= uNow.y*here; dir /= max(length(dir), .0001);
+  float seen = max(warm.r + cold.b, star.b), big = on > .002 ? 5.2 : 1.35; form = vec3(big, iB.w, on); q = (a*2. - 1.)*big; vec4 w = uM*vec4(p + q*iA.z*(1. + on*flash*1.1), 0., 1.); vec2 at = (w.xy - uCam.xy)*uCam.z;
+  gl_Position = seen < .004 ? vec4(3., 3., 0., 1.) : vec4(at*2./uView*vec2(1., -1.), 0., 1. - w.z*uCam.z/uFar);
+}`;
+const PRICK = `#version 300 es
+precision highp float; in vec2 q, dir; in vec3 warm, cold, star; flat in vec3 form; out vec4 o;
+void main(){
+  // Pressed in from the front: the side away from the light is bright, the near one lies in its own shadow.
+  float r = length(q), four = sqrt(abs(q.x)) + sqrt(abs(q.y)); four = four*four*.92; float e = mix(r, four, form.y), w = fwidth(e)*1.2 + .02, in_ = 1. - smoothstep(1. - w, 1. + w*.5, e);
+  vec2 n = form.y > .5 ? sign(q)*pow(abs(q) + .05, vec2(-.35))*.42 : q/max(r, .001)*smoothstep(.1, .9, r); float side = dot(n, dir);
+  float lip = smoothstep(1.26, 1.06, e)*(1. - in_)*max(side, 0.)*.5; vec3 light = (warm + cold)*(in_*(pow(max(-side, 0.), 1.5)*1.7 + .10) + lip); float dark = in_*.75*min(1., (warm.r + cold.b)*2.2);
+  vec3 c = light; float cover = dark;
+  if (form.z > .002) { float g = r/form.x, edge = 1. - smoothstep(.55, 1., g); vec2 b = abs(q); float body = 1. - smoothstep(1. - w, 1. + w, mix(r*1.25, four*.62, form.y)); c += star*(body*1.5 + (exp(-r*r*.9)*.30 + exp(-b.y*5.)*exp(-b.x*.85)*.5 + exp(-b.x*5.)*exp(-b.y*.85)*.5)*edge); }
+  o = vec4(c, cover);
+}`;
 export const SHADERS = { print: [QUAD, PRINT], cloth: [QUAD, CLOTH], dots: [DOTS_V, DOTS], beam: [QUAD, BEAM], bright: [FULL, BRIGHT], down: [FULL, DOWN], up: [FULL, UP], rays: [FULL, RAYS], lens: [FULL, LENS] };
 /** Only some scenes need these. They name them in `needs`. */
-export const MORE = { leaf: [LEAF_V, LEAF], fire: [QUAD, FIRE], falls: [QUAD, FALLS], ribbon: [RIBBON_V, RIBBON], stars: [STARS_V, STARS], thread: [THREAD_V, THREAD], drop: [QUAD, DROP], dawn: [QUAD, DAWN] };
+export const MORE = { leaf: [LEAF_V, LEAF], fire: [QUAD, FIRE], falls: [QUAD, FALLS], ribbon: [RIBBON_V, RIBBON], stars: [STARS_V, STARS], thread: [THREAD_V, THREAD], drop: [QUAD, DROP], dawn: [QUAD, DAWN], snow: [QUAD, SNOW], gust: [QUAD, GUST], flake: [DOTS_V, FLAKE], rift: [QUAD, RIFT], flap: [FLAP_V, FLAP], silk: [SILK_V, SILK], heaven: [QUAD, HEAVEN], wipe: [QUAD, WIPE], deep: [QUAD, DEEP], prick: [PRICK_V, PRICK] };

@@ -67,11 +67,12 @@ export class Film {
       this.stack = gl.createVertexArray(); gl.bindVertexArray(this.stack); gl.bindBuffer(gl.ARRAY_BUFFER, this.corners); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); this.pile = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.pile);
       let o = 0; for (const [i, n] of [[1, 3], [2, 3], [3, 3], [4, 4], [5, 4], [6, 2]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 76, o); gl.vertexAttribDivisor(i, 1); o += n * 4; }
     }
-    if (needs.includes("ribbon")) { this.long = gl.createVertexArray(); gl.bindVertexArray(this.long); this.line = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.line); let o = 0; for (const [i, n] of [[0, 3], [1, 2], [2, 2], [3, 2]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 36, o); o += n * 4; } }
+    if (needs.includes("ribbon") || needs.includes("silk")) { this.long = gl.createVertexArray(); gl.bindVertexArray(this.long); this.line = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.line); let o = 0; for (const [i, n] of [[0, 3], [1, 2], [2, 2], [3, 2]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 36, o); o += n * 4; } }
     if (needs.includes("stars")) {
       this.sky = gl.createVertexArray(); gl.bindVertexArray(this.sky); gl.bindBuffer(gl.ARRAY_BUFFER, this.corners); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); this.points = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.points);
       for (const [i, n, o] of [[1, 4, 0], [2, 4, 16], [3, 4, 32]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 48, o); gl.vertexAttribDivisor(i, 1); }
     }
+    if (needs.includes("prick")) { this.field = gl.createVertexArray(); gl.bindVertexArray(this.field); gl.bindBuffer(gl.ARRAY_BUFFER, this.corners); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); this.seeds = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.seeds); for (const [i, o] of [[1, 0], [2, 16]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, o); gl.vertexAttribDivisor(i, 1); } }
     if (needs.includes("thread")) { this.yarn = gl.createVertexArray(); gl.bindVertexArray(this.yarn); this.spun = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.spun); for (const [i, n, o] of [[0, 2, 0], [1, 4, 8], [2, 2, 24]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 32, o); } }
     gl.bindVertexArray(null);
     const one = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }); this.blank = this.picture(one);
@@ -88,6 +89,15 @@ export class Film {
     if (mip) gl.generateMipmap(gl.TEXTURE_2D);
     t.w = source.width; t.h = source.height; return t;
   }
+
+  /** What `draw` draws, kept as a picture. `box` is a part of the window. It's upside down: its `y` runs the other way. */
+  snap([x, y, w, h], draw) {
+    const gl = this.gl, k = this.k, t = { id: gl.createTexture(), f: gl.createFramebuffer(), w: Math.round(w * k), h: Math.round(h * k) }, was = [this.w, this.h, this.cam]; gl.bindTexture(gl.TEXTURE_2D, t.id); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, t.w, t.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    for (const [n, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, n, v);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.id, 0); this.into(t); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.w = w; this.h = h; this.cam = [x + w / 2, y + h / 2, 1]; draw(); [this.w, this.h, this.cam] = was; this.into(this.targets.full ?? null); return t;
+  }
+  forgetPicture(t) { if (!t) return; this.gl.deleteTexture(t.id); if (t.f) this.gl.deleteFramebuffer(t.f); }
 
   size(w, h) {
     const k = Math.min(devicePixelRatio || 1, Math.sqrt(3.4e6 / (w * h)), 2); this.w = w; this.h = h; this.k = k;
@@ -122,7 +132,7 @@ export class Film {
   clip(on, grow = [0, 0, 0, 0]) { const w = on && this.window; this.set("uClipR", w ? w.round : -1); if (w) { const [a, b, c, d] = w.box; this.set("uClip", a - grow[0], b - grow[1], c + grow[2], d + grow[3]); this.set("uToCard", w.to); } }
 
   /** Draws a print. `box` is where it lies around its place: x, y, width, height. */
-  print(place, box, { ink, plate, kind = 3, detail = 1.5, alpha = 1, clip = true, grow, round = null, tint = [1, 1, 1], flat = null, wave = null, heat = [0, 0, 0], after = [1, 1], glow = 0, rim = null, cut = [0, 0, 1, 1], light = {}, seed = 4, fine = 1, grain = 1, soak = 1, boost = 1, uncover = false, worn = false } = {}) {
+  print(place, box, { ink, plate, kind = 3, detail = 1.5, alpha = 1, clip = true, grow, round = null, tint = [1, 1, 1], flat = null, wave = null, heat = [0, 0, 0], after = [1, 1], glow = 0, rim = null, cut = [0, 0, 1, 1], light = {}, seed = 4, fine = 1, grain = 1, soak = 1, boost = 1, uncover = false, worn = false, smear = 0 } = {}) {
     if (alpha < 0.003) return;
     const gl = this.gl, L = { ...this.light, ...light }, m = place.m; this.use("print"); this.camera(); gl.bindVertexArray(this.vao);
     this.set("uM", m); this.set("uBox", ...box); this.set("uUV", ...cut);
@@ -132,7 +142,7 @@ export class Film {
     this.set("uKind", kind); this.set("uGrain", grain); this.set("uSoak", soak); this.set("uBoost", boost); this.set("uUncover", +uncover); this.set("uWorn", +worn); this.set("uDetail", detail); this.set("uSeed", seed); this.set("uAlpha", alpha); this.set("uTint", ...tint); this.set("uFlat", ...(flat ?? [-1, 0, 0]));
     this.set("uLamp", ...L.lamp); this.set("uKey", ...L.key); this.set("uRoom", ...L.room); this.set("uLampR", L.reach);
     this.set("uRoundR", round ? round[4] : -1); if (round) this.set("uRound", ...round.slice(0, 4));
-    this.set("uWave", ...(wave ?? [0, 0, 0, 0])); this.set("uHeat", ...heat); this.set("uAfter", ...after); this.set("uGlow", glow);
+    this.set("uWave", ...(wave ?? [0, 0, 0, 0])); this.set("uHeat", ...heat); this.set("uAfter", ...after); this.set("uGlow", glow); this.set("uSmear", smear);
     this.set("uRim", ...(rim ? [rim.x, rim.y, 0, 1] : [0, 0, 0, 0])); if (rim) this.set("uRimColor", ...rim.color);
     this.clip(clip, grow); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
@@ -184,10 +194,37 @@ export class Film {
   /** The sky, as large as `box`. See DAWN. */
   dawn(place, box, { sun, sky, front, disc, disc2 = disc, calm = 1, grain = 4, alpha = 1, clip = true, seed = 9, light = {} }) { if (alpha < 0.003) return; const gl = this.gl, L = { ...this.light, ...light }; this.use("dawn"); gl.bindVertexArray(this.vao); this.camera(); this.set("uM", place.m); this.set("uBox", ...box); this.set("uUV", 0, 0, 1, 1); this.set("uTurn", [1, 0, 0, 0, 1, 0, 0, 0, 1]); this.set("uSeed", seed); this.set("uSun", ...sun); this.set("uSky", ...sky); this.set("uFront", ...front); this.set("uDisc", ...disc); this.set("uDisc2", ...disc2); this.set("uCalm", calm); this.set("uGrain", grain); this.set("uAlpha", alpha); this.set("uLamp", ...L.lamp); this.set("uKey", ...L.key); this.set("uRoom", ...L.room); this.set("uLampR", L.reach); this.clip(clip); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
 
+  /** Paper that is snow. See SNOW. `now`: how far beyond the card, how much dusk, where the snow begins, how cold. */
+  snow(place, box, { now, move = [0, 0, 1, 1], shade = 0.5, alpha = 1 }) { if (alpha < 0.003) return; const gl = this.gl; this.use("snow"); gl.bindVertexArray(this.vao); this.camera(); this.set("uM", place.m); this.set("uBox", ...box); this.set("uUV", 0, 0, 1, 1); this.set("uNow", ...now); this.set("uMove", ...move); this.set("uShade", shade); this.set("uAlpha", alpha); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+  gust(place, box, now, tint) { if (now[1] < 0.003) return; const gl = this.gl; this.use("gust"); gl.bindVertexArray(this.vao); this.camera(); this.set("uM", place.m); this.set("uBox", ...box); this.set("uUV", 0, 0, 1, 1); this.set("uNow", ...now, 0); this.set("uTint", ...tint); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+
+  // ---------- A page that's only paper (level 70). Everything here counts in window pixels. ----------
+  /** Draws only where nothing is yet. */
+  under(on = true) { const gl = this.gl; if (on) gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE); else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
+  /** `tear` is how deep it lies, how far the page has fallen, from where to where. Without `light` it takes away everything that's still page. */
+  rift(tear, rag, light = null) {
+    const gl = this.gl; this.use("rift"); gl.bindVertexArray(this.vao); this.camera(); this.set("uCam", 0, 0, 1); this.set("uM", new Place().m); this.set("uBox", -this.w / 2, -this.h / 2, this.w, this.h); this.set("uUV", 0, 0, 1, 1); this.set("uTear", ...tear); this.set("uRag", ...rag, 0); this.set("uMode", light ? 1 : 0);
+    if (!light) { gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); return; }
+    this.set("uDim", ...light.dim, 0); this.set("uSpot", ...light.spot); this.set("uSpill", ...light.spill); this.set("uCard", ...(light.shadow ?? [0, 1, 0]), 0); this.set("uCardAt", ...(light.card ?? [0, 0, 0, 0])); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  /** What lies above the tear, with a picture of it, and it rolls up. `roll`: how far, how wide, how soft, how much wind. */
+  flap(tear, rag, photo, at_, roll, time, glow, { dim, spot }) { const gl = this.gl; this.use("flap"); gl.bindVertexArray(this.vao); this.set("uDim", ...dim, 0); this.set("uSpot", ...spot); this.hold(0, photo, "uInk"); this.set("uView", this.w, this.h); this.set("uFar", this.far); this.set("uScale", this.k); this.set("uTear", ...tear); this.set("uRag", ...rag, 0); this.set("uRoll", ...roll); this.set("uPhoto", ...at_); this.set("uTime", time); this.set("uGlow", ...glow); gl.drawArrays(gl.TRIANGLES, 0, 96 * 40 * 6); }
+  /** Draws the long body that was laid down last as a band of silk. */
+  silk(from, to, { look, time = 0, alpha = 1 }) { if (to <= from) return; const gl = this.gl; this.use("silk"); gl.bindVertexArray(this.long); this.camera(); this.set("uLook", ...look); this.set("uTime", time); this.set("uAlpha", alpha); gl.drawArrays(gl.TRIANGLE_STRIP, from * 2, (to - from + 1) * 2); gl.bindVertexArray(this.vao); }
+  heaven(place, box, { now, sun, tint = [1, 1, 1], alpha = 1 }) { const gl = this.gl; this.use("heaven"); gl.bindVertexArray(this.vao); this.camera(); this.set("uM", place.m); this.set("uBox", ...box); this.set("uUV", 0, 0, 1, 1); this.set("uNow", ...now); this.set("uSun", ...sun, ...(sun.length < 4 ? [0] : [])); this.set("uTint", ...tint); this.set("uAlpha", alpha); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+  wipe(now, tint = [1, 1, 1]) { const gl = this.gl; this.use("wipe"); gl.bindVertexArray(this.vao); this.camera(); this.set("uCam", 0, 0, 1); this.set("uM", new Place().m); this.set("uBox", -this.w / 2, -this.h / 2, this.w, this.h); this.set("uUV", 0, 0, 1, 1); this.set("uNow", ...now); this.set("uTint", ...tint); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+
+  // ---------- Dark metal with dots in it (level 85) ----------
+  /** See DEEP. `lights` is eight times four numbers. */
+  deep(place, box, { lights, tide, card, warm, cold, now }) { if (now[0] < 0.003) return; const gl = this.gl; this.use("deep"); gl.bindVertexArray(this.vao); this.camera(); this.set("uM", place.m); this.set("uBox", ...box); this.set("uUV", 0, 0, 1, 1); gl.uniform4fv(this.u.uL, lights); this.set("uTide", ...tide, 0, 0); this.set("uCard", ...card); this.set("uWarm", ...warm); this.set("uCold", ...cold); this.set("uNow", ...now); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+  /** Puts the dots on the graphics card, once: eight numbers each, see PRICK_V. */
+  sow(data) { const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, this.seeds); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); this.sown = data.length / 8; }
+  pricks(place, { lights, tide, card, warm, cold, eye, wind, now }) { if (!this.sown) return; const gl = this.gl; this.use("prick"); gl.bindVertexArray(this.field); this.camera(); this.set("uM", place.m); gl.uniform4fv(this.u.uL, lights); this.set("uTide", ...tide, 0, 0); this.set("uCard", ...card); this.set("uWarm", ...warm); this.set("uCold", ...cold); this.set("uEye", ...eye); this.set("uWind", ...wind); this.set("uNow", ...now); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.sown); gl.bindVertexArray(this.vao); }
+
   /** One spark for the next `flush`. `cover` 0 is pure light, 1 hides what's behind it. */
   dot(x, y, z, size, color, { cover = 0, long = 1, turn = 0 } = {}) { this.dots.push(x, y, z, size, long, turn, color[0], color[1], color[2], cover); }
-  flush() {
-    const n = this.dots.length / 10; if (!n) return; const gl = this.gl; this.use("dots"); this.camera(); gl.bindVertexArray(this.many); gl.bindBuffer(gl.ARRAY_BUFFER, this.list);
+  flush(how = "dots") {
+    const n = this.dots.length / 10; if (!n) return; const gl = this.gl; this.use(how); this.camera(); gl.bindVertexArray(this.many); gl.bindBuffer(gl.ARRAY_BUFFER, this.list);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(this.dots), gl.STREAM_DRAW); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); this.dots.length = 0; gl.bindVertexArray(this.vao);
   }
 

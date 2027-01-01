@@ -178,11 +178,11 @@ export function nextHint(level) {
 export const SCENES = [
   { id: "drum", level: 10, seconds: 7.7, where: "card", title: "The Drum at the Gate", line: "The whole valley heard it." },
   { id: "knight", level: 20, seconds: 7.9, where: "card", title: "With Your Own Pen", line: "Nobody else could have lifted it." },
-  { id: "hart", level: 28, seconds: 7, where: "card", title: "White", line: "It looked at you and wasn't afraid." },
+  { id: "hart", level: 28, seconds: 8, where: "card", title: "White", line: "It looked at you and wasn't afraid." },
   { id: "almost", level: 40, seconds: 8, where: "card", title: "Almost", line: "Almost is gone. Things have endings again." },
   { id: "gate", level: 55, seconds: 8, where: "card", title: "The Gate in the Falls", line: "You thought it was a fish." },
   { id: "sky", level: 70, seconds: 8, where: "sheet", title: "Above the Top Line", line: "It was only the top of the paper." },
-  { id: "stars", level: 85, seconds: 7, where: "card", title: "The Unfinished Sky", line: "They light up in the order you call them." },
+  { id: "stars", level: 85, seconds: 8, where: "card", title: "The Unfinished Sky", line: "They light up in the order you call them." },
   { id: "morning", level: 100, seconds: 8, where: "card", title: "The Last Drop", line: "Good morning." },
 ].map((s) => ({ ...s, name: stageAt(s.level).name })); // the large word at the end
 

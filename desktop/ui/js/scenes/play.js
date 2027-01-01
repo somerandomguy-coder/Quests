@@ -11,7 +11,7 @@ import { pictures, portrait } from "./face.js";
 import { cardAt } from "./index.js";
 
 /** Only finished scenes. For all others the page turns the card plainly. */
-export const MODULES = { drum: () => import("./s10.js"), knight: () => import("./s20.js"), almost: () => import("./s40.js"), gate: () => import("./s55.js"), morning: () => import("./s100.js") };
+export const MODULES = { drum: () => import("./s10.js"), knight: () => import("./s20.js"), hart: () => import("./s28.js"), almost: () => import("./s40.js"), gate: () => import("./s55.js"), sky: () => import("./s70.js"), stars: () => import("./s85.js"), morning: () => import("./s100.js") };
 const style = () => { const href = new URL("../../css/scenes.css", import.meta.url).href; if ([...document.styleSheets].some((s) => s.href === href)) return null; return new Promise((ok, no) => { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = href; l.onload = ok; l.onerror = no; document.head.append(l); }); };
 const next = () => new Promise((r) => setTimeout(r));
 
@@ -28,7 +28,7 @@ class Set_ {
     this.scene = scene; const film = (this.film = new Film(document.createElement("canvas"))); await film.ready(pause, scene.needs);
     const k = Math.min(2.2, Math.max(1.5, (devicePixelRatio || 1) * 1.35)), a = (this.art = { cloth: film.picture(art.cloth, { wrap: true }) }), run = async (steps) => { for (;;) { const s = steps.next(); if (s.done) return s.value; await pause(); if (this.dead) throw 0; } };
     a.face = await run(portrait(film, { ...this.hero(), from: this.from, to: scene.OFF ? null : this.to, w: this.w, h: this.h, k, stock: art.stock }));
-    Object.assign(a, await run(scene.make(film, { u: this.w / 100, k: (this.w / 100) * k, board })));
+    Object.assign(a, await run(scene.make(film, { u: this.w / 100, k: (this.w / 100) * k, board, look: this.hero().look, stock: art.stock, from: this.from })));
     this.ready = true; return this;
   }
   /** On the big card it's the hero of today. Seen again from the wardrobe, it's the hero of that level. */
@@ -102,7 +102,7 @@ export class Show {
     const { film, scene, stage: s } = this, T = scene.TIMES; this.t = t = clamp(t, 0, T.end);
     const q = part(t, 0, T.turn), cover = ease.soft(part(t, 0.02, T.turn * 1.5));
     if (this.turn) { this.turn.currentTime = Math.min(999, ease.in2(q) * 1000); if (q >= 1 && !this.hidden) { this.hidden = true; this.from.style.visibility = "hidden"; } else if (q < 1 && this.hidden) { this.hidden = false; this.from.style.visibility = ""; } }
-    if (cover >= 1 && !this.told) { this.told = true; this.covered?.(); }
+    if ((T.gone ? t >= T.gone : cover >= 1) && !this.told) { this.told = true; this.covered?.(); }
     const rest = this.moving && t < T.end / 2 ? HOME : this.final.map((v, i) => lerp(v, HOME[i], this.back));
     // While the card turns, the hole in the dark lies exactly over it.
     const { size, turn: a } = this.pose, w0 = ease.in2(q), big = lerp(size, 1, w0), held = q < 1 ? { place: (x = 0, y = 0, z = 0) => at(s.card.x + x, s.card.y + y, z).size(s.u * big) } : {}, turned = q < 1 ? Math.sqrt(lerp(a, 90, w0) / 90) : 1;
@@ -113,7 +113,7 @@ export class Show {
     this.parts.forEach((e, i) => { const v = this.moving ? w(i * (i === 2 ? 2 : 1)) : 1; e.style.opacity = v.toFixed(3); e.style.transform = v < 1 ? `translateY(${((1 - v) * 10).toFixed(2)}px)` : ""; });
     this.parts[0].style.letterSpacing = `${(0.05 + (1 - (this.moving ? w(0) : 1)) * 0.09).toFixed(4)}em`;
   }
-  close() { this.turn?.cancel(); if (this.from) this.from.style.visibility = ""; this.box.remove(); }
+  close() { this.scene.leave?.(); this.turn?.cancel(); if (this.from) this.from.style.visibility = ""; this.box.remove(); }
 }
 
 /** Right after the page starts there's other work going on. Waits for three smooth pictures in a row, but not long. */
