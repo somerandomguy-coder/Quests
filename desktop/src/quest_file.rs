@@ -2,7 +2,7 @@
 //! The same format as the Python version (`src/import_prompt.md`).
 
 use chrono::NaiveDate;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -14,6 +14,29 @@ pub struct NewQuest {
     pub reward_xp: Option<i64>,
     pub deadline: Option<String>,
     pub tags: Vec<String>,
+}
+
+/// What to change on a quest. Anything left out stays as it is, and a deadline of `null` takes it away.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Changes {
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub difficulty: Option<i64>,
+    pub importance: Option<i64>,
+    #[serde(deserialize_with = "even_null")]
+    pub deadline: Option<Option<String>>,
+    pub tags: Option<Vec<String>>,
+}
+
+/// Serde reads `null` and "not there" the same way. Here they mean different things.
+fn even_null<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<String>>, D::Error> {
+    Option::deserialize(d).map(Some)
+}
+
+/// What a quest pays when its file doesn't say.
+pub fn usual_reward(difficulty: i64) -> i64 {
+    [10, 50, 100][(difficulty.clamp(1, 3) - 1) as usize]
 }
 
 impl NewQuest {

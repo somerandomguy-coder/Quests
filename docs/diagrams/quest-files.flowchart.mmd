@@ -13,6 +13,9 @@ flowchart TD
     more{More blocks?}
     more -- yes --> block
     more -- no --> sort[Sort: due first, then importance, urgency and size]
-    sort --> room{Room for this size?<br/>1 hard, 3 medium, 5 easy}
+    sort --> choice{Picked by hand today?}
+    choice -- dealt in --> mission
+    choice -- not today --> later
+    choice -- no --> room{Room for this size?<br/>1 hard, 3 medium, 5 easy}
     room -- yes --> mission([Mission])
     room -- no --> later([Later])

@@ -4,14 +4,14 @@ mod quest_file;
 mod rules;
 mod store;
 
-use quest_file::NewQuest;
+use quest_file::{Changes, NewQuest};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
     path::{Path, PathBuf},
     sync::{Mutex, MutexGuard},
 };
-use store::{text, Board, Import, Reward, Store};
+use store::{text, Board, Choice, Import, Reward, Store};
 use tauri::{State, WebviewUrl, WebviewWindowBuilder};
 
 /// `settings.json`, next to the database. Change it in any editor, then restart.
@@ -34,6 +34,8 @@ impl App {
 
 type Answer<T> = Result<T, String>;
 
+const USUAL_SIZE: (f64, f64) = (1080.0, 760.0);
+
 #[tauri::command]
 fn board(app: State<App>) -> Answer<Board> {
     app.store().board().map_err(text)
@@ -45,8 +47,13 @@ fn start(app: State<App>, name: String) -> Answer<()> {
 }
 
 #[tauri::command]
-fn add_quest(app: State<App>, quest: NewQuest) -> Answer<()> {
+fn add_quest(app: State<App>, quest: NewQuest) -> Answer<String> {
     app.store().add(quest)
+}
+
+#[tauri::command]
+fn edit_quest(app: State<App>, id: String, changes: Changes) -> Answer<()> {
+    app.store().edit(&id, changes)
 }
 
 #[tauri::command]
@@ -62,6 +69,16 @@ fn undo(app: State<App>, id: String) -> Answer<()> {
 #[tauri::command]
 fn put_away(app: State<App>, id: String, away: bool) -> Answer<()> {
     app.store().put_away(&id, away).map_err(text)
+}
+
+#[tauri::command]
+fn plan_today(app: State<App>, id: String, choice: Option<Choice>) -> Answer<()> {
+    app.store().plan_today(&id, choice)
+}
+
+#[tauri::command]
+fn keep(app: State<App>, key: String, value: Option<String>) -> Answer<()> {
+    app.store().keep(&key, value.as_deref()).map_err(text)
 }
 
 #[tauri::command]
@@ -141,7 +158,7 @@ fn show_problem(message: &str) {
         fn MessageBoxW(window: *const u8, text: *const u16, title: *const u16, kind: u32) -> i32;
     }
     eprintln!("{message}");
-    if off_screen() {
+    if off_screen().is_some() {
         return;
     }
     const ERROR_ICON: u32 = 0x10;
@@ -150,9 +167,31 @@ fn show_problem(message: &str) {
     unsafe { MessageBoxW(std::ptr::null(), text.as_ptr(), title.as_ptr(), ERROR_ICON) };
 }
 
-/// For tests: `QUESTS_OFF_SCREEN` keeps the window away from whoever is using the PC.
-fn off_screen() -> bool {
-    std::env::var_os("QUESTS_OFF_SCREEN").is_some()
+/// For tests: `QUESTS_OFF_SCREEN=958x1048` keeps a window of that size away from whoever is using the PC.
+/// Anything else, such as `1`, means the usual size.
+fn off_screen() -> Option<(f64, f64)> {
+    let size = std::env::var("QUESTS_OFF_SCREEN").ok()?;
+    Some(size.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))).unwrap_or(USUAL_SIZE))
+}
+
+/// Shows the window far to the left, as a dialog, because tiling window managers such as komorebi would pull a normal one back onto the screen.
+/// Tauri's own `show` would put the normal style back.
+fn show_untiled(window: *mut std::ffi::c_void) {
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetWindowLongPtrW(window: *mut std::ffi::c_void, index: i32) -> isize;
+        fn SetWindowLongPtrW(window: *mut std::ffi::c_void, index: i32, value: isize) -> isize;
+        fn SetWindowPos(window: *mut std::ffi::c_void, after: isize, x: i32, y: i32, width: i32, height: i32, how: u32) -> i32;
+    }
+    const EXTENDED_STYLE: i32 = -20;
+    const DIALOG_FRAME: isize = 0x1;
+    const TOOL_WINDOW: isize = 0x80;
+    const SHOW_SAME_SIZE_ORDER_AND_FOCUS: u32 = 0x40 | 0x1 | 0x4 | 0x10;
+    unsafe {
+        let style = GetWindowLongPtrW(window, EXTENDED_STYLE);
+        SetWindowLongPtrW(window, EXTENDED_STYLE, style | DIALOG_FRAME | TOOL_WINDOW);
+        SetWindowPos(window, 0, -4000, 0, 0, 0, SHOW_SAME_SIZE_ORDER_AND_FOCUS);
+    }
 }
 
 fn main() {
@@ -163,19 +202,20 @@ fn main() {
     tauri::Builder::default()
         .manage(app)
         .invoke_handler(tauri::generate_handler![
-            board, start, add_quest, finish, undo, put_away, import_text, check_folder, instructions, open_folder
+            board, start, add_quest, edit_quest, finish, undo, put_away, plan_today, keep, import_text, check_folder,
+            instructions, open_folder
         ])
         .setup(|app| {
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                 .title("Quests")
-                .inner_size(1080.0, 760.0)
+                .inner_size(USUAL_SIZE.0, USUAL_SIZE.1)
                 .min_inner_size(560.0, 480.0);
-            let window = if off_screen() {
-                window.position(-4000.0, 0.0).focused(false).skip_taskbar(true)
+            if let Some((width, height)) = off_screen() {
+                let window = window.inner_size(width, height).focused(false).skip_taskbar(true).visible(false).build()?;
+                show_untiled(window.hwnd()?.0);
             } else {
-                window.center()
-            };
-            window.build()?;
+                window.center().build()?;
+            }
             Ok(())
         })
         .run(tauri::generate_context!())

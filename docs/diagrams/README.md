@@ -24,7 +24,10 @@ flowchart TD
     more{More blocks?}
     more -- yes --> block
     more -- no --> sort[Sort: due first, then importance, urgency and size]
-    sort --> room{Room for this size?<br/>1 hard, 3 medium, 5 easy}
+    sort --> choice{Picked by hand today?}
+    choice -- dealt in --> mission
+    choice -- not today --> later
+    choice -- no --> room{Room for this size?<br/>1 hard, 3 medium, 5 easy}
     room -- yes --> mission([Mission])
     room -- no --> later([Later])
 ```
@@ -33,7 +36,7 @@ flowchart TD
 
 `mermaid-erd` · [database.erd.mmd](database.erd.mmd) · documents: `desktop/src/store.rs`
 
-The three tables in quests.db.
+The four tables in quests.db.
 
 ```mermaid
 %% The app's SQLite database (desktop/src/store.rs)
@@ -57,12 +60,18 @@ erDiagram
         text deadline "nullable, YYYY-MM-DD"
         text tags "comma-separated, first one is the group"
         int is_finished "0 or 1"
-        text completed_at "nullable"
+        text completed_at "nullable, the day it was finished"
+        text finished_at "nullable, the day and time, missing on older quests"
         int xp_gained "nullable, what undo takes back"
         text put_away_at "nullable, set while off the board"
+        text planned "nullable, a day and in or out: picked or skipped by hand for that day"
     }
     TAKEN {
         text file PK "quest file name"
         text quest PK "lowercase quest name"
+    }
+    KEPT {
+        text key PK "a choice on screen, such as the title you wear"
+        text value
     }
 ```

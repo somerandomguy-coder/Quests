@@ -2,15 +2,22 @@
 
 A mission board for a Windows PC. Any AI that knows your plans can write your quests: it saves a Markdown file in a folder, and the quests appear on the board by themselves.
 
-![The mission board: a knight partly coloured in, and today's quests](docs/screenshots/board.png)
+![Today: the quest to do now in the middle, what's up next on the left, what you won on the right](docs/screenshots/today.webp)
 
 ## What it does
 
 - **One board for every plan.** Your roadmaps stay where they are. Each week an AI turns them into one file of quests.
 - **A short list.** The mission holds at most 1 hard, 3 medium and 5 easy quests. Whatever is due comes first, then the most important. The rest waits under Later.
-- **The knight shows your progress.** It starts grey, and colour climbs from the ground up as you earn XP. At the top you gain a level.
+- **Quests are cards.** Easy is bronze, medium is silver and hard is gold. Finish one and you win its card.
+- **Six ways to look at them.** Today, an Eisenhower matrix, tiers, a roadmap, all quests with sorting and groups, and your hero.
+- **Your hero grows with you.** XP brings levels, and levels bring things to wear, titles and a story. What exactly is a surprise.
+- **Music.** Tavern, medieval and adventure tracks, shuffled when you open Quests. Turn it off and it stays off.
 - **No streaks.** Missing a day costs nothing.
 - **Nothing is deleted.** Finishing can be undone, and quests you don't want can be put away and brought back.
+
+![Tiers: quests in five rows, from Legendary to Common](docs/screenshots/tiers.webp)
+
+![Roadmap: finished quests draw the land, and the next ones wait at the end of each road](docs/screenshots/roadmap.webp)
 
 ## Install
 
@@ -25,7 +32,7 @@ This builds the app and puts a **Quests** shortcut on your Desktop. Run it again
 
 ## Get quests from an AI
 
-1. In the app, choose **Get quests from an AI**, then **Copy the instructions**.
+1. In the app, choose **Ask an AI**, then **Copy the instructions**.
 2. Paste them into a chat that knows your plans.
 3. If that AI can save files, you're done. If not, paste its answer back into the app.
 
@@ -52,11 +59,13 @@ Rust and [Tauri 2](https://tauri.app), with plain HTML, CSS and JavaScript in th
 | `src/quest_file.rs` | Reads quest files |
 | `src/store.rs` | The database |
 | `src/main.rs` | The window, the settings and the quest folder |
-| `ui/` | What you see |
+| `ui/` | What you see. `js/app.js` is the start, and `js/foil.js` draws the metal with WebGL |
 
 Run the tests with `cargo test` in `desktop/`. Diagrams are in [`docs/diagrams`](docs/diagrams/README.md).
 
-For tests, `QUESTS_DATA_FOLDER` uses another data folder and `QUESTS_OFF_SCREEN` opens the window out of sight.
+Playing for the surprises? Then don't read `legend`, `scenes`, `hero` and `wardrobe` in `ui/js/`.
+
+For tests, `QUESTS_DATA_FOLDER` uses another data folder and `QUESTS_OFF_SCREEN=958x1048` opens a window of that size out of sight, also with a tiling window manager.
 
 ## The Python version
 
@@ -64,4 +73,4 @@ The first version was written in Python with GTK4 for Linux. It's still here in 
 
 ## License
 
-MIT
+MIT for the code. The [pictures](desktop/ui/art/CREDITS.md), the [music](desktop/ui/music/CREDITS.md) and the [font](desktop/ui/fonts/Brygada1918-OFL.txt) have their own open licences.

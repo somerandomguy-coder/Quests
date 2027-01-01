@@ -1,0 +1,6 @@
+# The story's surprises. Git and GitHub don't show what changed in them.
+desktop/ui/js/legend/** -diff
+desktop/ui/js/scenes/** -diff
+desktop/ui/js/hero/** -diff
+desktop/ui/js/wardrobe/** -diff
+desktop/ui/css/scenes.css -diff

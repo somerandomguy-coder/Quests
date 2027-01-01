@@ -1,0 +1,33 @@
+@font-face { font-family: Brygada; src: url(../fonts/Brygada1918.woff2) format("woff2"); font-weight: 400 700; font-display: block; }
+:root { --cloth: #0f1c17; --ivory: #efe7d3; --ivory-2: #e3d8bd; --ink: #1d1916; --soft: #594d3c; --red: #8c1f1b; --red-2: #6f1512; --pale: #ece3cc; --dim: #b4b9a4; --gold: #d3a550; --font: Brygada, "Segoe UI", "Microsoft YaHei UI", serif; --go: cubic-bezier(.22,1,.36,1); }
+.card, .arcanum { position: relative; display: block; border: 0; padding: 0; margin: 0; border-radius: 7px; font: 500 calc(15px*var(--s,1))/calc(18px*var(--s,1)) var(--font); color: var(--ink); text-align: left; background: none; box-sizing: border-box; flex: none; }
+.card.big { border-radius: 13px; }
+.stock { position: absolute; inset: 0; border-radius: inherit; background: var(--ivory) url(../art/stock.webp) 0 0 / 256px; box-shadow: inset 0 0 0 .7px #b9aa86, 0 1px 0 #cbbd99, 0 2px 0 #8d805f, 0 3px 3px #0009, 0 9px 18px -4px #000a; }
+.big .stock { box-shadow: inset 0 0 0 .8px #b9aa86, 0 1px 0 #d9cca9, 0 2.5px 0 #a39470, 0 4px 0 #6d6247, 0 6px 5px #0009, 0 26px 44px -10px #000d; }
+/* The edge of a metal card, for what CSS draws: lit, in shade, and a third that is darker still. foil.js draws the rest. */
+[data-metal="1"] { --lit: #c98a5f; --low: #6b3a22; --lower: #43220f; --glint: #d79a70aa; } [data-metal="2"] { --lit: #dde5ee; --low: #7a8594; --lower: #454e5b; --glint: #e6edf5aa; } [data-metal="3"] { --lit: #e3bb6b; --low: #8a6428; --lower: #5e431a; --glint: #e9c374aa; }
+.card[data-metal] .stock { box-shadow: 0 1px 0 var(--lit), 0 2px 0 var(--low), 0 3px 3px #0009, 0 9px 18px -4px #000a; }
+.card.big[data-metal] .stock { box-shadow: 0 1px 0 var(--lit), 0 2.5px 0 var(--low), 0 4px 0 var(--lower), 0 6px 5px #0009, 0 26px 44px -10px #000d; }
+.foil { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; }
+.ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.sign path { stroke: var(--ink); stroke-width: 3.4; stroke-linejoin: round; stroke-linecap: round; fill: none; }
+.sign .o { fill: #f3ecda; } .sign .r { fill: var(--red); } .sign .k { fill: var(--ink); } .sign .h { stroke-width: 1.5; } .sign .l { stroke-width: 4; }
+.rule { fill: none; stroke: var(--ink); stroke-width: 1.3; } .big .rule { stroke-width: 1.8; } .rule.thin { stroke-width: .9; }
+.name { font-weight: 650; overflow-wrap: anywhere; text-wrap: pretty; }
+.ruler { position: absolute; visibility: hidden; font: 650 calc(15px*var(--s,1))/calc(18px*var(--s,1)) var(--font); left: 0; top: 0; }
+.small .name.long, .ruler.long { font-size: calc(14px*var(--s,1)); line-height: calc(16px*var(--s,1)); }
+.rulers { position: absolute; left: 0; top: 0; visibility: hidden; contain: strict; width: 1px; height: 1px; }
+/* A crowded table cuts long names short. Point at the card, and the whole name is there, on its own piece of paper. */
+.small.cut .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); overflow: hidden; } .slot:hover > .small.cut .name, .small.cut:focus-visible .name { -webkit-line-clamp: none; }
+.slot:hover > .small.cut .text, .small.cut:focus-visible .text { background: var(--ivory) url(../art/stock.webp) 0 0 / 256px; box-shadow: 0 0 0 1px var(--ink); }
+.small .text { position: absolute; left: 8px; top: 8px; padding: 9px 8px 5px; box-sizing: border-box; display: block; }
+.small .name, .small .day { display: block; } .small .day { color: var(--soft); font-size: calc(14px*var(--s,1)); margin-top: 2px; white-space: nowrap; }
+.small[data-rarity="S"] .text { background: var(--ivory) url(../art/stock.webp) 0 0 / 256px; box-shadow: 0 0 0 1px var(--ink), 0 0 0 2.6px var(--glint); }
+.big .panel { position: absolute; left: 13px; right: 13px; bottom: 13px; display: flex; flex-direction: column; }
+.big[data-rarity="S"] .panel { background: var(--ivory) url(../art/stock.webp) 0 0 / 256px; }
+.big .words { padding: calc(14px*var(--k,1)) calc(16px*var(--k,1)) calc(12px*var(--k,1)); }
+.big .name { font: 650 calc(29px*var(--k,1))/1.12 var(--font); margin: 0 0 8px; text-wrap: balance; } .big .name.mid { font-size: calc(25px*var(--k,1)); } .big .name.long { font-size: calc(21px*var(--k,1)); line-height: 1.16; }
+.big p { margin: 0; font: 450 calc(16.5px*var(--k,1))/1.38 var(--font); } .big .facts { margin-top: 9px; color: var(--soft); font-size: calc(15px*var(--k,1)); display: flex; flex-wrap: wrap; gap: 0 14px; } .big .facts.close { gap: 0 9px; letter-spacing: -.012em; }
+.arcanum { background: #0f0e0c; border-radius: 6px; box-shadow: 0 1px 0 #3a342a, 0 2px 0 #050504, 0 3px 4px #000a, 0 10px 18px -5px #000c; }
+.arcanum .foil { border-radius: 2px; inset: auto; } .arcanum.print { background: var(--ivory); box-shadow: 0 1px 0 #cbbd99, 0 2px 0 #8d805f, 0 3px 4px #000a, 0 10px 18px -5px #000c; }
+.arcanum.back { background: #10231c; } .arcanum.back .foil { inset: 0; border-radius: inherit; }

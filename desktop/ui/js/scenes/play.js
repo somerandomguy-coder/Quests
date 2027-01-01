@@ -1,0 +1,141 @@
+// The frame around every scene: the card turns, the page goes dark, the scene plays, and its words stay until somebody does something.
+import { invoke } from "../../shared/backend.js";
+import { role } from "../../shared/quests.js";
+import { board } from "../app.js";
+import { SCENES, wornAt } from "../legend/data.js";
+import { lookAfter } from "../wardrobe/state.js";
+import { sound } from "../sound.js";
+import { moving as busy, quietly } from "../foil.js";
+import { Film, Place, at, clamp, lerp, part, ease } from "./film.js";
+import { pictures, portrait } from "./face.js";
+
+/** Only finished scenes. For all others the page turns the card plainly. */
+export const MODULES = { drum: () => import("./s10.js"), knight: () => import("./s20.js") };
+const style = () => { const href = new URL("../../css/scenes.css", import.meta.url).href; if ([...document.styleSheets].some((s) => s.href === href)) return null; return new Promise((ok, no) => { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = href; l.onload = ok; l.onerror = no; document.head.append(l); }); };
+const next = () => new Promise((r) => setTimeout(r));
+
+let set = null, playing = null; // what's prepared: one scene at a time. And the one that's playing
+
+/** What the end picture shows: if this changes while a scene waits, it has to be made again. */
+const keyOf = (id, c) => (c?.matches(".h-card") ? JSON.stringify([board.player.level, lookAfter(SCENES.find((s) => s.id === id), board), [...c.querySelectorAll(".front .h-numeral, .front .h-title")].map((e) => e.textContent)]) : "");
+/** Everything a scene needs, made in small steps. `hurry` makes them follow each other at once. */
+class Set_ {
+  constructor(id, w, h, from, to) { Object.assign(this, { id, w, h, from, to, hurry: false, dead: false, key: keyOf(id, from) }); this.done = this.make(); this.done.catch(() => {}); }
+  async make() {
+    const pause = () => (this.hurry ? next() : new Promise((r) => { this.go = r; quietly(r); })), [scene, art] = await Promise.all([MODULES[this.id](), pictures(), style()]); if (this.dead) throw 0;
+    this.scene = scene; const film = (this.film = new Film(document.createElement("canvas"))); await film.ready(pause, scene.needs);
+    const k = Math.min(2.2, Math.max(1.5, (devicePixelRatio || 1) * 1.35)), a = (this.art = { cloth: film.picture(art.cloth, { wrap: true }) }), run = async (steps) => { for (;;) { const s = steps.next(); if (s.done) return s.value; await pause(); if (this.dead) throw 0; } };
+    a.face = await run(portrait(film, { ...this.hero(), from: this.from, to: this.to, w: this.w, h: this.h, k, stock: art.stock }));
+    Object.assign(a, await run(scene.make(film, { u: this.w / 100, k: (this.w / 100) * k, board })));
+    return this;
+  }
+  /** On the big card it's the hero of today. Seen again from the wardrobe, it's the hero of that level. */
+  hero() { const own = this.from?.matches(".h-card"), scene = SCENES.find((s) => s.id === this.id); return { level: own ? board.player.level : scene.level, look: own ? lookAfter(scene, board) : wornAt(scene.level, {}), title: `The ${role(board?.skills ?? []).name}` }; }
+  /** Somebody is waiting now: no more pauses. */
+  rush() { this.hurry = true; this.go?.(); return this.done; }
+  free() { this.dead = true; this.go?.(); this.film?.free(); this.film = null; if (set === this) set = null; }
+}
+const fits = (s, id, c, w = c?.offsetWidth ?? 320) => s && !s.dead && s.id === id && Math.abs(s.w - w) < 2 && s.key === keyOf(id, c);
+const cardOn = () => document.querySelector("main.hero .h-card");
+
+export async function prepare(id) { const c = cardOn(); if (playing || !MODULES[id] || !c || fits(set, id, c)) return; set?.free(); set = new Set_(id, c.offsetWidth, c.offsetHeight, c); await set.done; }
+/** For tests: at once. */
+export async function prepareNow(id, c) { playing = "test"; set?.free(); set = new Set_(id, c.offsetWidth, c.offsetHeight, c); return set.rush(); }
+export function forget() { if (!playing) set?.free(); }
+
+/** What a scene knows about the window and the card: all in window pixels around the window's middle. */
+function stage(w, h, card) {
+  const s = { W: w, H: h, card, u: card.w / 100 };
+  // In the middle of the scene the card stands in the middle of the window, as large as fits.
+  s.near = clamp(Math.min((h * 0.9) / card.h, (w * 0.86) / card.w), 0.6, 1.35);
+  s.camera = (v, { x = 0, y = 0, zoom = 1 } = {}) => [card.x * v + x, card.y * v + y, lerp(1, s.near, v) * zoom];
+  s.place = (x = 0, y = 0, z = 0) => at(card.x + x, card.y + y, z).size(s.u);
+  return s;
+}
+
+busy(() => playing !== null); // the page's own quiet work waits until the scene is over
+/** One showing. `seek(t)` draws the picture at t seconds and nothing else, so tests can look at every moment. */
+export class Show {
+  constructor(id, { from, set, moving = true, covered }) { Object.assign(this, { id, from, set, moving, covered, info: SCENES.find((s) => s.id === id), t: -1, shut: 0, over: false }); this.scene = set.scene; this.film = set.film; }
+  open() {
+    const box = (this.box = document.createElement("div")), info = this.info; box.className = "scene"; box.tabIndex = -1; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", this.moving ? "A scene. Any key ends it." : "A scene");
+    this.film.canvas.className = "scene-film"; this.film.canvas.setAttribute("aria-hidden", "true");
+    const words = (this.words = document.createElement("div")); words.className = "scene-words"; words.hidden = true;
+    const h = document.createElement("h2"), p = document.createElement("p"), b = (this.button = document.createElement("button")); h.textContent = info.name; p.textContent = info.line; b.type = "button"; b.textContent = "Continue"; words.append(h, p, b); this.parts = [h, p, b];
+    box.append(this.film.canvas, words); document.body.append(box);
+    this.turn = this.moving && this.from ? this.from.animate([{ transform: "perspective(2200px) rotateY(0deg)" }, { transform: "perspective(2200px) rotateY(90deg)" }], { duration: 1000, fill: "both" }) : null; this.turn?.pause();
+    this.measure();
+  }
+  measure() {
+    const W = innerWidth, H = innerHeight, r = this.rect(), c = { x: r.x + r.w / 2 - W / 2, y: r.y + r.h / 2 - H / 2, w: r.w, h: r.h }; this.stage = stage(W, H, c); this.film.size(W, H);
+    // The words go where there's room: beside the card, under it, or over its foot.
+    const right = W - (r.x + r.w), under = H - (r.y + r.h), w = this.words.style, side = right >= 290, gap = clamp(right * 0.09, 26, 90), wide = side ? Math.min(right - gap * 1.6, 720) : Math.min(W - 32, 560), over = !side && under <= 150, size = over ? clamp(wide / 16, 24, 32) : clamp(Math.min(wide / 7.6, H / 9), 26, 78);
+    this.words.dataset.at = side ? "side" : under > 150 ? "under" : "over"; w.width = `${wide}px`; w.fontSize = `${size}px`; w.left = `${side ? r.x + r.w + gap : (W - wide) / 2}px`; w.top = side ? `${clamp(r.y + r.h * 0.44, 90, H - 130)}px` : under > 150 ? `${r.y + r.h + under / 2}px` : ""; w.bottom = side || under > 150 ? "" : "0";
+  }
+  /** Where the card lies, without its turn. */
+  rect() { const c = this.from, o = c?.offsetParent ?? null; if (!c?.isConnected) return { x: innerWidth / 2 - this.set.w / 2, y: innerHeight / 2 - this.set.h / 2, w: this.set.w, h: this.set.h }; let x = 0, y = 0; for (let e = c; e; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; } return { x: x - scrollX, y: y - scrollY, w: c.offsetWidth, h: c.offsetHeight }; }
+
+  seek(t) {
+    const { film, scene, stage: s } = this, T = scene.TIMES; this.t = t = clamp(t, 0, T.end);
+    const q = part(t, 0, T.turn), cover = ease.soft(part(t, 0.02, T.turn * 1.5));
+    if (this.turn) { this.turn.currentTime = Math.min(999, ease.in2(q) * 1000); if (q >= 1 && !this.hidden) { this.hidden = true; this.from.style.visibility = "hidden"; } else if (q < 1 && this.hidden) { this.hidden = false; this.from.style.visibility = ""; } }
+    if (cover >= 1 && !this.told) { this.told = true; this.covered?.(); }
+    film.begin(); film.dots.length = 0; film.rays.on = 0; film.glow = 1;
+    scene.frame(film, t, { ...s, cover, slide: [scrollX, scrollY], turning: q < 1, rest: !this.moving, art: this.set.art, turn: q, spin: this.moving ? (1 - ease.over(part(t, T.turn, T.turn * 2.6), 1.1)) * -Math.PI / 2 : 0 });
+    film.end();
+    const w = (i) => ease.out(part(t, T.words + i * 0.16, T.words + 0.5 + i * 0.16)); this.words.hidden = t < T.words;
+    this.parts.forEach((e, i) => { const v = this.moving ? w(i * (i === 2 ? 2 : 1)) : 1; e.style.opacity = v.toFixed(3); e.style.transform = v < 1 ? `translateY(${((1 - v) * 10).toFixed(2)}px)` : ""; });
+    this.parts[0].style.letterSpacing = `${(0.05 + (1 - (this.moving ? w(0) : 1)) * 0.09).toFixed(4)}em`;
+  }
+  close() { this.turn?.cancel(); if (this.from) this.from.style.visibility = ""; this.box.remove(); }
+}
+
+/** Right after the page starts there's other work going on. Waits for three smooth pictures in a row, but not long. */
+async function calm() { const t0 = performance.now(); let last = 0; for (let good = 0; good < 3 && performance.now() - t0 < 450; ) { const now = await new Promise(requestAnimationFrame); good = last && now - last < 24 ? good + 1 : 0; last = now; } }
+
+/** Makes sure everything is there, then plays. */
+export async function play(id, { from = cardOn(), to, covered, moving = true } = {}) {
+  if (playing) return; playing = id;
+  const before = document.activeElement; let show = null, speaker = null;
+  try {
+    if (!MODULES[id]) throw new Error(`No scene "${id}"`);
+    const w = from?.offsetWidth || 320, h = from?.offsetHeight || 538; if (!fits(set, id, from)) { set?.free(); set = new Set_(id, w, h, from, to); }
+    // If it isn't ready yet, the card begins to glow at once, so the click was clearly felt.
+    const glow = moving ? from?.animate([{ filter: "brightness(1)" }, { filter: "brightness(1.45)" }], { duration: 900, easing: "cubic-bezier(.2,.7,.3,1)", fill: "forwards" }) : null;
+    try { await set.rush(); } finally { glow?.reverse(); glow?.finished.then(() => glow.cancel(), () => {}); if (glow) glow.playbackRate = -4; }
+    show = new Show(id, { from, set, moving, covered }); show.open(); const T = show.scene.TIMES;
+    if (sound.on && moving) speaker = new (await import("./tones.js")).Speaker();
+    if (speaker) import("../music.js").then((m) => m.duck?.(T.end - 1)).catch(() => {});
+    show.seek(moving ? 0 : T.still); show.box.focus({ preventScroll: true });
+    if (moving) await calm();
+    await new Promise((done) => {
+      const began = performance.now(); let t = moving ? 0 : T.end, last = 0, going = true, leaving = 0;
+      const end = () => { if (leaving) return; if (t < T.end) { t = T.end; speaker?.fade(); } else leaving = 0.0001; wake(); };
+      const key = (e) => { if (["Control", "Shift", "Alt", "Meta", "AltGraph"].includes(e.key) || e.ctrlKey || e.altKey || e.metaKey) return; if (t >= T.end && e.key === "Tab") { e.preventDefault(); show.button.focus(); return; } e.preventDefault(); e.stopPropagation(); if (!e.repeat && performance.now() - began > 250) end(); };
+      const click = (e) => { e.stopPropagation(); if (performance.now() - began > 400) end(); }, resize = () => { show.measure(); show.seek(moving ? t : T.still); if (!moving) show.words.hidden = false; }, gone = () => { leaving = 1; t = T.end; frame(performance.now()); };
+      const frame = (now) => {
+        const step = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now;
+        if (leaving) { leaving = Math.min(1, leaving + step / (moving ? 0.3 : 0.001)); show.box.style.opacity = (1 - ease.soft(leaving)).toFixed(3); if (leaving >= 1) { going = false; off(); return done(); } } else { t = Math.min(T.end, t + step); speaker?.follow(show.scene.sounds, t); show.seek(t); if (t >= T.end) { finish(); going = false; last = 0; return; } }
+        requestAnimationFrame(frame);
+      };
+      const wake = () => { if (going) return; going = true; last = 0; requestAnimationFrame(frame); };
+      const finish = () => { if (show.ended) return; show.ended = true; show.box.setAttribute("aria-label", show.info.name); show.button.focus({ preventScroll: true }); invoke("keep", { key: `scene.${id}`, value: "seen" }).catch(() => {}); };
+      const off = () => { removeEventListener("keydown", key, true); show.box.removeEventListener("click", click); removeEventListener("resize", resize); removeEventListener("hashchange", gone); };
+      addEventListener("keydown", key, true); show.box.addEventListener("click", click); addEventListener("resize", resize); addEventListener("hashchange", gone);
+      if (moving) requestAnimationFrame(frame); else { going = false; show.words.hidden = false; finish(); }
+    });
+  } finally {
+    speaker?.stop(); show?.close(); set?.free(); playing = null;
+    if (show) (before?.isConnected && before !== document.body ? before : from)?.focus?.({ preventScroll: true });
+  }
+}
+
+/** The still picture, for the wardrobe. */
+export async function still(id, w, h) {
+  const made = new Set_(id, w, h, null, null); 
+  try {
+    await made.rush(); const { film, scene, art } = made, k = scene.SHARP ?? 2; film.size(w, h); const s = stage(w, h, { x: 0, y: 0, w, h }); s.near = 1;
+    film.begin(); scene.frame(film, scene.TIMES.still, { ...s, cover: 0, slide: [0, 0], art, turn: 1, spin: 0, alone: true }); film.end();
+    const c = document.createElement("canvas"); c.width = film.canvas.width; c.height = film.canvas.height; c.getContext("2d").drawImage(film.canvas, 0, 0); return c;
+  } finally { made.free(); }
+}

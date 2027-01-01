@@ -22,18 +22,18 @@
         "desktop/src/rules.rs",
         "desktop/src/store.rs"
       ],
-      "sources_hash": "sha256:4a14dfa2d58dd53c"
+      "sources_hash": "sha256:29094c568fef8155"
     },
     {
       "id": "database",
       "title": "The quest database",
       "type": "mermaid-erd",
       "file": "docs/diagrams/database.erd.mmd",
-      "description": "The three tables in quests.db.",
+      "description": "The four tables in quests.db.",
       "sources": [
         "desktop/src/store.rs"
       ],
-      "sources_hash": "sha256:1d096e7179b586f7"
+      "sources_hash": "sha256:d1b8f6caeea7fe17"
     }
   ]
 }

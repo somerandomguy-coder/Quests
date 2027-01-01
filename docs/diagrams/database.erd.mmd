@@ -19,11 +19,17 @@ erDiagram
         text deadline "nullable, YYYY-MM-DD"
         text tags "comma-separated, first one is the group"
         int is_finished "0 or 1"
-        text completed_at "nullable"
+        text completed_at "nullable, the day it was finished"
+        text finished_at "nullable, the day and time, missing on older quests"
         int xp_gained "nullable, what undo takes back"
         text put_away_at "nullable, set while off the board"
+        text planned "nullable, a day and in or out: picked or skipped by hand for that day"
     }
     TAKEN {
         text file PK "quest file name"
         text quest PK "lowercase quest name"
+    }
+    KEPT {
+        text key PK "a choice on screen, such as the title you wear"
+        text value
     }

@@ -1,0 +1,63 @@
+/* Hero: your card on the left, the character sheet on the right. */
+main.hero { display: block; padding-bottom: 22px; overflow-x: clip; }
+main.hero .h-page { display: flex; justify-content: center; align-items: flex-start; gap: 32px; }
+main.hero .h-page.narrow { flex-direction: column; align-items: center; gap: 24px; }
+main.hero [hidden] { display: none !important; }
+
+main.hero .h-card { position: relative; flex: none; display: block; border-radius: 14px; transform-style: preserve-3d; }
+main.hero .h-card:focus-visible { outline-offset: 5px; border-radius: 16px; }
+main.hero .h-turn, main.hero .h-face { position: absolute; inset: 0; display: block; }
+main.hero .h-turn, main.hero .h-face { transform-style: preserve-3d; }
+/* While the card leans or turns, the hero floats a little above it. The scale makes up for being closer. */
+main.hero .h-card.turning .h-figure { transform: translateZ(calc(26px*var(--z,1))) scale(calc(1 - .0118*var(--z,1))); } main.hero .h-card[style*="rotateX"]:not(.turning) .h-figure { transform: translateZ(30px) scale(.9667); }
+main.hero .h-face { border-radius: 14px; }
+main.hero .h-face.back { transform: rotateY(180deg); background: #100f0c; box-shadow: 0 1px 0 #6d5a35, 0 3px 0 #1d1a13, 0 5px 0 #050504, 0 30px 50px -14px #000e; }
+main.hero .back :is(.h-numeral, .h-title) { color: #f8e2b0; } main.hero .back .sign path { stroke: #f3e6c4; } main.hero .back .sign .o { fill: #100f0c; } main.hero .back .sign .r { fill: #b03a31; } main.hero .back .sign .k { fill: #f3e6c4; } main.hero .back .sign .h { display: none; } main.hero .back .ink { position: absolute; inset: 0; }
+main.hero .h-face .stock { border-radius: 14px; box-shadow: 0 1px 0 #ecc678, 0 2.5px 0 #a87c33, 0 4px 0 #5e431a, 0 6px 5px #0009, 0 26px 44px -10px #000d; }
+main.hero .h-figure, main.hero .h-hero { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; pointer-events: none; } main.hero .h-hero canvas { position: absolute; left: 0; top: 0; } main.hero .h-loose { position: absolute; display: block; }
+main.hero .h-layer, main.hero .h-face .foil, main.hero .h-beast .foil, main.hero .h-chart .foil { position: absolute; left: 0; top: 0; pointer-events: none; }
+main.hero .h-face > .foil { border-radius: 14px; }
+main.hero .h-numeral, main.hero .h-title { position: absolute; left: 0; right: 0; display: grid; place-items: center; color: var(--ink); font-weight: 700; line-height: 1; white-space: nowrap; }
+main.hero .h-title { align-content: center; gap: .16em; text-transform: uppercase; letter-spacing: .07em; }
+main.hero .h-numeral { letter-spacing: .05em; }
+
+main.hero .h-sheet { position: relative; flex: none; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; color: var(--ink); background: var(--ivory) url(../art/stock.webp) 0 0 / 256px; border-radius: 3px; box-shadow: 0 1px 0 #cbbd99, 0 2px 2px #0008, 0 24px 44px -12px #000c; }
+main.hero h2 { font-size: calc(21px*var(--t,1)); font-weight: 700; line-height: 1.15; margin-bottom: 7px; }
+main.hero .h-chart { position: relative; flex: 1 1 236px; min-height: 236px; }
+main.hero .h-note { position: absolute; right: 0; top: 0; width: 31%; display: grid; grid-template-rows: auto auto 1fr auto; gap: 9px; } main.hero .h-chart .h-rank { align-self: end; }
+main.hero .h-note h1 { font-size: calc(36px*var(--t,1)); font-weight: 700; line-height: 1; overflow-wrap: anywhere; }
+main.hero .h-says { font-size: calc(16px*var(--t,1)); font-weight: 650; line-height: 1.24; text-align: center; text-wrap: balance; border: 2.4px solid var(--ink); border-radius: 50% / 42%; padding: 18px 12px 20px; background: #f6eedb; }
+main.hero .h-note h1.long { font-size: calc(25px*var(--t,1)); line-height: 1.08; } main.hero .h-note h1.longest { font-size: calc(20px*var(--t,1)); line-height: 1.12; }
+main.hero .h-rank { text-wrap: balance; font-size: calc(15px*var(--t,1)); line-height: 1.3; } main.hero .h-rank span { display: block; } main.hero .h-rank b { display: block; font-size: calc(21px*var(--t,1)); font-weight: 700; }
+main.hero .h-level p { font-size: calc(16px*var(--t,1)); } main.hero .h-level b { font-size: calc(21px*var(--t,1)); font-weight: 700; margin-right: 6px; }
+main.hero .h-xp { display: block; height: 20px; }
+/* A scene is waiting: a thin light around the card. */
+main.hero .h-card.waits .back { box-shadow: 0 0 0 1.5px #ffe0a0, 0 0 14px 2px #ffcf78b0, 0 0 46px 6px #ffb75a55, 0 30px 50px -14px #000e; }
+main.hero .h-stage { font-size: calc(17px*var(--t,1)); font-weight: 500; line-height: 1.25; }
+main.hero .h-stage, main.hero .h-who > button span { text-wrap: balance; }
+main.hero .h-who { display: grid; gap: 4px; justify-items: start; min-width: 0; }
+main.hero .h-ahead { display: flex; align-items: center; justify-content: space-between; gap: 10px 14px; } main.hero .h-ahead > :first-child:not(:last-child) { flex: 1 1 0; min-width: 0; } main.hero .h-ahead > :last-child { flex: none; }
+main.hero .h-level > :last-child { margin-top: 4px; }
+/* In a wide window the next piece lies beside the level, and the door to the wardrobe is under the rank. */
+main.hero .h-now { display: flex; align-items: center; gap: 26px; } main.hero .h-level { flex: 1; min-width: 0; } main.hero .h-now > .h-level + * { flex: none; width: 36%; } main.hero .slim .h-now { flex-direction: column; align-items: stretch; gap: 10px; } main.hero .slim .h-now > .h-level + * { width: auto; }
+main.hero .h-ahead .w-door, main.hero .h-note > .w-door { justify-self: start; max-width: 100%; flex-wrap: wrap; gap: 3px 10px; padding-block: 7px; }
+main.hero .h-ahead > .w-door { max-width: 172px; }
+main.hero .h-page ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 10px; }
+main.hero .h-page li { display: flex; align-items: center; gap: 10px; min-width: 0; line-height: 1.2; }
+main.hero .h-page li b { display: block; font-size: calc(15.5px*var(--t,1)); font-weight: 700; } main.hero .h-page small { display: block; font-size: calc(14px*var(--t,1)); color: var(--soft); }
+main.hero .h-mark { flex: none; display: grid; justify-items: center; } main.hero .h-what { min-width: 0; flex: 1; } main.hero .h-what b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+main.hero .h-part { display: block; height: 3px; margin-top: 5px; background: linear-gradient(#a87c33, #a87c33) 0 50% / 100% 1px no-repeat; } main.hero .h-part i { display: block; height: 3px; background: var(--ink); }
+main.hero .h-more { font-size: calc(14px*var(--t,1)); color: var(--soft); margin-top: 6px; }
+main.hero .crowd { gap: 8px; } main.hero .crowd .h-skills { gap: 6px 10px; } main.hero .crowd .h-part { margin-top: 2px; } main.hero .crowd h2 { margin-bottom: 4px; }
+main.hero .later .sign path { stroke: #8a621e; stroke-width: 2.4; } main.hero .later .sign .o, main.hero .later .sign .r, main.hero .later .sign .k { fill: none; } main.hero .later .sign .h { display: none; } main.hero .later b { color: #6b4a14; }
+main.hero .h-beast { position: relative; flex: none; display: block; border-radius: 6px; } main.hero .h-beast .foil { border-radius: 6px; }
+main.hero .h-page .h-beasts b { font-size: calc(34px*var(--t,1)); line-height: .95; } main.hero .h-beasts small { white-space: nowrap; } main.hero .h-size { display: block; font-weight: 700; font-size: calc(16px*var(--t,1)); }
+main.hero .slim .h-skills { grid-template-columns: repeat(2, 1fr); }
+/* A wide window: your card stays in sight while a long sheet scrolls. */
+main.hero .h-page:not(.narrow, .tall) .h-card { position: sticky; top: 12px; }
+/* A high window: your card, and under it the three cards you've won, on the cloth. */
+main.hero .tall { align-items: stretch; }
+main.hero .h-won { margin-top: 24px; color: var(--pale); } main.hero .h-won h2 { margin-bottom: 12px; }
+main.hero .h-page .h-won ul { gap: 14px; } main.hero .h-page .h-won li { display: grid; gap: 10px; align-items: start; align-content: start; } main.hero .h-page .h-won small { color: var(--dim); }
+main.hero .h-won li > span:last-child { display: grid; grid-template-columns: auto 1fr; gap: 0 7px; align-items: baseline; } main.hero .h-won small { grid-column: 1 / -1; }
+main.hero .tall .h-note { position: static; width: auto; grid-template: auto 1fr / 1fr 46%; gap: 10px 18px; } main.hero .tall .h-says { grid-area: 1 / 2 / 3; align-self: center; } main.hero .tall .h-sheet { gap: 20px; } main.hero .tall .h-skills { gap: 16px 14px; } main.hero .tall .crowd { gap: 12px; } main.hero .tall .crowd .h-skills { gap: 9px 14px; }

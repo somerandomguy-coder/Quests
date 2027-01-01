@@ -2,82 +2,33 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width">
 <title>Quests</title>
-<link rel="stylesheet" href="style.css">
-<script src="app.js" defer></script>
+<link rel="preload" href="fonts/Brygada1918.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/cards.css">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/map.css">
+<link rel="stylesheet" href="css/hero.css">
+<link rel="stylesheet" href="css/book.css">
+<link rel="stylesheet" href="css/music.css">
+<script type="module" src="js/app.js"></script>
 </head>
 <body>
-<form id="hello" hidden>
-  <label for="hello-name">What's your name?</label>
-  <input id="hello-name" autocomplete="off" required>
-  <button class="main">Open the board</button>
-</form>
-
-<div id="app" hidden>
-  <aside>
-    <div id="knight" role="img">
-      <img src="knight.png" alt="" class="grey">
-      <img src="knight.png" alt="" class="colour">
-    </div>
-    <p id="level"></p>
-    <p id="xp"></p>
-    <button id="open-ai">Get quests from an AI</button>
-    <button id="open-write">Write a quest</button>
-  </aside>
-  <main>
-    <nav id="lists" aria-label="Lists"></nav>
-    <div id="quests"></div>
-  </main>
-</div>
-
-<div id="notice" role="status" hidden>
-  <span></span>
-  <button id="undo">Undo</button>
-  <button id="hide-notice">Hide</button>
-</div>
-
-<dialog id="ai" aria-labelledby="ai-title">
-  <form>
-    <h2 id="ai-title">Get quests from an AI</h2>
-    <p>Copy the instructions into any chat that knows your plans. If that AI can save files, its quests appear here by themselves. If not, paste its answer below.</p>
-    <div class="row">
-      <button type="button" class="main" id="copy">Copy the instructions</button>
-      <button type="button" id="folder">Open the quest folder</button>
-    </div>
-    <label for="pasted">The AI's answer</label>
-    <textarea id="pasted" rows="7" spellcheck="false" placeholder="# QUEST: ..."></textarea>
-    <p class="problem" role="alert"></p>
-    <div class="row">
-      <button>Add these quests</button>
-      <button type="button" class="close">Close</button>
-    </div>
-  </form>
-</dialog>
-
-<dialog id="write" aria-labelledby="write-title">
-  <form>
-    <h2 id="write-title">Write a quest</h2>
-    <label for="w-name">Name</label>
-    <input id="w-name" name="name" autocomplete="off" required>
-    <label for="w-description">Where to start, and how you know it's done</label>
-    <textarea id="w-description" name="description" rows="3"></textarea>
-    <div class="fields">
-      <div><label for="w-difficulty">Size</label>
-        <select id="w-difficulty" name="difficulty"><option value="1">Easy</option><option value="2">Medium</option><option value="3">Hard</option></select></div>
-      <div><label for="w-importance">Importance</label>
-        <select id="w-importance" name="importance"><option value="30">Low</option><option value="50" selected>Normal</option><option value="80">High</option></select></div>
-      <div><label for="w-deadline">Day to do it</label>
-        <input id="w-deadline" name="deadline" type="date"></div>
-      <div><label for="w-tags">Group</label>
-        <input id="w-tags" name="tags" autocomplete="off" placeholder="leetcode"></div>
-    </div>
-    <p class="problem" role="alert"></p>
-    <div class="row">
-      <button class="main">Add the quest</button>
-      <button type="button" class="close">Close</button>
-    </div>
-  </form>
-</dialog>
+<div id="glow" aria-hidden="true"></div>
+<header>
+  <nav id="nav" aria-label="Views"></nav>
+  <div class="tools">
+    <button type="button" class="quiet" id="motion"></button>
+    <button type="button" class="quiet" id="sound"></button>
+    <button type="button" class="line" data-do="ask">Ask an AI</button>
+    <button type="button" class="line" data-do="write">Write a quest</button>
+  </div>
+</header>
+<main id="main"></main>
+<p id="notice" role="status"></p>
+<dialog id="detail" aria-label="Quest"></dialog>
+<dialog id="form" aria-labelledby="form-title"></dialog>
+<dialog id="ask" aria-labelledby="ask-title"></dialog>
+<div id="air" aria-hidden="true"></div>
 </body>
 </html>

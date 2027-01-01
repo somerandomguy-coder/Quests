@@ -1,0 +1,55 @@
+/* All quests: an open book on the table. js/book/ draws the cover, the pages and the pictures. */
+main.all { overflow: clip; }
+main.all .opening { position: relative; }
+main.all .tome { position: absolute; left: 0; top: 0; border-radius: 9px; box-shadow: 0 2px 3px #000b, 0 10px 14px -4px #000a, 0 34px 54px -12px #000e; color: var(--ink); }
+main.all .tome > .cover, main.all .tome > .foil { position: absolute; left: 0; top: 0; border-radius: 0; right: auto; bottom: auto; }
+/* The lamp on the pages is the same lamp as on the cloth */
+main.all .light { position: absolute; clip-path: inset(0); pointer-events: none; }
+main.all .light i { position: fixed; left: 0; top: 0; width: 1100px; height: 1100px; margin: -550px; border-radius: 50%; background: radial-gradient(circle, #fff6d873, #ffefc030 42%, transparent 68%); transform: translate(42vw, 32vh); }
+[data-motion="on"] main.all .light i { transform: translate(var(--lx, 42vw), var(--ly, 32vh)); }
+
+main.all .leaf { container: leaf / inline-size; position: absolute; display: flex; flex-direction: column; }
+main.all .headline { display: flex; align-items: center; gap: 2px calc(14px*var(--t,1)); flex-wrap: wrap; min-height: calc(42px*var(--t,1)); padding-bottom: calc(4px*var(--t,1)); flex: none; }
+main.all h1, main.all h2 { font-size: calc(23px*var(--t,1)); line-height: 1.2; margin-right: auto; white-space: nowrap; }
+main.all .pick { display: flex; align-items: center; gap: 2px; font-size: calc(15px*var(--t,1)); }
+main.all .pick label { font-weight: 450; color: var(--soft); }
+main.all select { min-height: 34px; padding: 0 2px 0 4px; background: none; border: 0; border-radius: 4px; color: var(--ink); font-weight: 600; field-sizing: content; cursor: pointer; }
+main.all select:hover { background: #8c1f1b14; } main.all select option { background: #f3ebd6; color: var(--ink); font-weight: 450; }
+main.all .find { width: calc(170px*var(--t,1)); min-height: 34px; padding: 0 8px; border: 0; border-bottom: 1.5px solid #857756; border-radius: 4px 4px 0 0; background: #fbf6e96b; font-size: calc(15px*var(--t,1)); } main.all .find::placeholder { color: var(--soft); opacity: 1; }
+main.all .tome :focus-visible { outline-color: var(--red); outline-offset: 1px; }
+
+main.all .lines { container: page / inline-size; position: relative; flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #a48d60 transparent; outline: none; margin-right: -12px; padding-right: 12px; border-top: 1px solid #8c1f1b4d; }
+main.all .full .lines { border-bottom: 1px solid #8c1f1b4d; }
+main.all .verse { position: relative; display: flex; align-items: center; border-bottom: 1px solid #6b4a2a40; min-height: var(--row); }
+main.all .verse[hidden], main.all .part[hidden] { display: none; }
+main.all .go { flex: 1; min-width: 0; display: flex; align-items: center; gap: calc(12px*var(--t,1)); min-height: calc(var(--row) - 1px); padding: 3px 0; text-align: left; border-radius: 4px; }
+main.all .words { flex: 1; min-width: 0; } main.all .words b { display: block; font-weight: 600; font-size: calc(16px*var(--t,1)); line-height: 1.2; overflow-wrap: anywhere; text-wrap: pretty; }
+main.all .facts { display: grid; grid-template-columns: 4em minmax(7.4em, auto) 3.5em 1fr auto; gap: 0 .6em; font-size: calc(14px*var(--t,1)); line-height: 1.25; color: var(--soft); font-variant-numeric: tabular-nums; }
+main.all .facts span { white-space: nowrap; } main.all .facts span:nth-child(4) { white-space: normal; overflow-wrap: anywhere; }
+main.all .away .facts { display: flex; flex-wrap: wrap; gap: 0 1em; }
+main.all .right .facts { grid-template-columns: 4em 6.2em 3.5em 1fr; }
+@container page (max-width: 430px) { main.all .facts { grid-template-columns: 3.95em 5em 3.1em 1fr auto; gap: 0 .5em; } main.all .right .facts { grid-template-columns: 3.95em 4.7em 3.1em 1fr; } }
+@container page (max-width: 340px) { main.all .facts { display: flex; flex-wrap: wrap; gap: 0 .75em; } main.all .facts span:empty { display: none; } }
+/* On a narrow page "No groups" says enough by itself */
+@container leaf (max-width: 430px) { main.all .pick.none label { position: absolute; clip-path: inset(50%); } main.all .headline { column-gap: 8px; } }
+main.all .go:hover b { text-decoration: underline; text-decoration-color: var(--red); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+main.all .part { padding: calc(9px*var(--t,1)) 0 2px; } main.all .rubric { margin: 0; font-size: calc(17px*var(--t,1)); font-weight: 650; line-height: 1.25; color: var(--red); } main.all .part:first-child { padding-top: 5px; }
+/* Lines that were ruled, and are waiting for writing */
+main.all .ruled { background: repeating-linear-gradient(#0000 0 calc(var(--row) - 1px), #8c1f1b33 calc(var(--row) - 1px) var(--row)); mask-image: linear-gradient(#000 40%, #0005); }
+main.all .slip { min-height: 32px; padding: 0 6px; font-size: calc(15px*var(--t,1)); text-decoration: underline; text-decoration-color: #8c1f1b99; text-underline-offset: 3px; border-radius: 4px; white-space: nowrap; flex: none; } main.all .slip:hover { color: var(--red); }
+main.all .hush { color: var(--ink); opacity: 1; font-size: calc(16px*var(--t,1)); padding: 12px 0; display: grid; justify-items: start; gap: 4px; } main.all .nowhere { position: absolute; }
+
+main.all .initial, main.all .creature { position: relative; flex: none; display: block; pointer-events: none; } main.all .layer { position: absolute; inset: 0; width: 100%; height: 100%; } main.all .initial .foil, main.all .creature .foil { border-radius: 0; }
+main.all .foot { flex: none; height: calc(46px*var(--s,1)); position: relative; } /* Lines that are scrolled away lie under the foot, down to the edge of the cover. The contrast checker asks what's on top there. */
+main.all .foot::after { content: ""; position: absolute; inset: 0 0 -44px; }
+main.all .creature { position: absolute; bottom: 2px; } main.all .left .creature { left: 0; } main.all .right .creature { right: 0; }
+
+main.all .between { position: absolute; inset: 0; pointer-events: none; z-index: 3; } main.all .strip { position: absolute; background: #f1e8d2; border-radius: 3px; padding: 0 6px; margin-left: -6px; box-sizing: content-box; box-shadow: 0 1px 0 #cbbd99, 0 12px 18px -4px #0009; }
+
+/* One page at a time: the table slides along under the window */
+main.all .one { --at: 0px; transform: translateX(calc(var(--over) * -1)); } main.all .one[data-side="left"] { transform: none; }
+[data-motion="on"] main.all .one { transition: transform .34s var(--go); }
+main.all .one .headline .turn { margin-left: auto; } main.all .one h1, main.all .one h2 { margin-right: 0; } main.all .one .leaf.left .headline { row-gap: 0; } main.all .one .next { flex-basis: 100%; } main.all .one .pick { margin-right: 10px; }
+
+/* In a low window the lines matter more than the creature */
+main.all .low.full .foot { height: 4px; } main.all .low.full .creature { display: none; }
