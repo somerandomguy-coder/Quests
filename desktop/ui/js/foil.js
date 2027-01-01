@@ -56,10 +56,22 @@ vec3 fourth(vec2 slope, vec2 px, float deep){
   c = mix(c, vec3(.085,.035,.022), deep*.85);
   return c + vec3(1.,.36,.10)*(deep*.85 + halo*.20)*heat + vec3(1.,.74,.34)*deep*deep*max(heat-.62,0.)*.75;
 }
+// Used on the hero page only. Nearly black, and the light on it changes its colour with the angle. The small lights in it stay where they are.
+vec3 fifth(vec2 slope, vec2 px, float deep){
+  vec3 n = normalize(vec3(slope*.95 + (vec2(noise(px*.02+seed),noise(px*.02+seed+9.))-.5)*.30 + tilt, 1.)), p = vec3(px,0.), r = reflect(-normalize(eye-p),n), l = normalize(lamp-p);
+  float d = max(dot(r,l),0.), h = -r.y+.35*r.x, turn = clamp(.5+.9*r.x-.5*r.y+(noise(px*.008+seed)-.5)*.5, 0., 1.);
+  vec3 tint = mix(mix(vec3(.26,.42,.95), vec3(.58,.36,.88), smoothstep(.1,.55,turn)), vec3(.98,.84,.58), smoothstep(.55,.95,turn));
+  vec3 c = vec3(.045,.055,.10)*(.8+1.1*smoothstep(-.6,.7,h)+lift*2.) + tint*(smoothstep(.16,.0,abs(h-.34))*.10 + (pow(d,5.)*.20 + pow(d,30.)*.50)*power);
+  vec2 cell = floor(px/5.), o = px/5.-cell-.5-(vec2(hash(cell+3.),hash(cell+8.))-.5)*.6; float own = hash(cell);
+  if (own > .972) c += mix(vec3(.72,.82,1.),vec3(1.,.9,.7),hash(cell+5.))*smoothstep(.26,.05,length(o))*(.22+.95*pow(.5+.5*cos((own*900.+r.x*1.6+r.y*1.1+lamp.x*.0016)*6.283),6.));
+  return mix(c, vec3(.02,.022,.05), deep*.8);
+}
 vec3 metal(vec2 slope, vec2 px, float deep){
   if (kind < 1.5) return bronze(slope, px, deep);
   if (kind < 2.5) return silver(slope, px, deep);
-  if (kind > 3.5) return fourth(slope, px, deep);
+  if (kind > 3.5 && kind < 4.5) return fourth(slope, px, deep);
+  if (kind > 4.5 && kind < 5.5) return fifth(slope, px, deep);
+  float day = step(5.5, kind);                 // the sixth is this one with the sun on it
   // Leaf is laid by hand: it lies a little uneven, and each small square of it differs from its neighbour.
   vec2 q = px*.016+seed; float e=.35;
   vec2 wave = vec2(noise(q+vec2(e,0))-noise(q-vec2(e,0)), noise(q+vec2(0,e))-noise(q-vec2(0,e)));
@@ -68,11 +80,11 @@ vec3 metal(vec2 slope, vec2 px, float deep){
   vec3 p = vec3(px,0.), v = normalize(eye-p), r = reflect(-v,n), l = normalize(lamp-p);
   float d = max(dot(r,l),0.);
   float room = .47 + .44*smoothstep(-.5,.6,-r.y+.35*r.x) + .16*smoothstep(.13,.0,abs(r.x-.30)) + lift;  // a dim room with one tall window
-  float glow = pow(d,4.)*.42 + pow(d,22.)*.85, spark = pow(d,150.)*1.5;
-  vec3 c = vec3(.93,.62,.235)*(room + glow*power) + vec3(1.,.90,.66)*spark*power;
-  c *= .94+.12*noise(floor(px/46.+seed*3.)+.5);
-  c = c/(1.+max(c-.72,0.)*.55);
-  return mix(c, vec3(dot(c,vec3(.3,.55,.15)))*vec3(1.05,.86,.52), .14);
+  float glow = pow(d,4.)*.42 + pow(d,22.)*.85, spark = pow(d,150.)*1.5*(1.+.6*day); room = mix(room, clamp(room, .90, 1.02), day);
+  vec3 c = mix(vec3(.93,.62,.235), vec3(1.,.90,.67), day)*(room + glow*power) + vec3(1.,.90,.66)*spark*power;
+  c *= mix(.94+.12*noise(floor(px/46.+seed*3.)+.5), 1., day*.75);
+  c = c/(1.+max(c-.72,0.)*.55*(1.-day)); if (day > .5) c = min(c, vec3(1.,.975,.87));
+  return mix(c, vec3(dot(c,vec3(.3,.55,.15)))*vec3(1.05,.86,.52), .14*(1.-day));
 }
 void main(){
   vec4 t = texture(plate, uv); vec2 px = uv*size; kind = kind0;
@@ -98,7 +110,7 @@ void main(){
     if (mode > .5 && mode < 3.5) { base = mix(vec3(.062,.058,.052), base, smoothstep(-.01,.03,edge)); }
     gold *= smoothstep(-.015,.02,edge);
   }
-  vec3 c = metal(slope, px, deep) + (kind < 1.5 ? vec3(1.,.42,.14)*.75 : kind < 2.5 ? vec3(.72,.88,1.)*1.05 : kind < 3.5 ? vec3(1.,.72,.34)*.9 : vec3(1.,.40,.12)*.9)*hot;
+  vec3 c = metal(slope, px, deep) + (kind < 1.5 ? vec3(1.,.42,.14)*.75 : kind < 2.5 ? vec3(.72,.88,1.)*1.05 : kind < 3.5 ? vec3(1.,.72,.34)*.9 : kind < 4.5 ? vec3(1.,.40,.12)*.9 : vec3(.95,.86,.80))*hot;
   float bole = smoothstep(.80,.93,noise(px*.16+seed*7.)*.62+noise(px*.55+seed)*.42); // red clay shows where leaf has worn
   if (mode < .5 && kind > 2.5 && kind < 3.5) c = mix(c, vec3(.42,.15,.08), bole*.55);
   float a = max(gold, cover);
@@ -161,7 +173,7 @@ function texture(plate) {
 }
 
 /** A PC without WebGL still gets flat metal: bronze, silver or gold. */
-const FLAT = [[168, 92, 50], [158, 169, 184], [201, 154, 68], [62, 57, 57]], STREAK = [0.14, 0.34, 0.28, 0.4];
+const FLAT = [[168, 92, 50], [158, 169, 184], [201, 154, 68], [62, 57, 57], [26, 30, 54], [255, 224, 156]], STREAK = [0.14, 0.34, 0.28, 0.4, 0.5, 0.12];
 function flat(f) {
   if (f.flat) return; f.flat = true;
   const { width: w, height: h } = f.canvas, c = f.ctx; c.drawImage(f.plate, 0, 0, w, h);

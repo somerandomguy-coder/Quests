@@ -66,7 +66,37 @@ vec3 worn(vec2 slope, vec2 px, float deep, vec3 P, vec2 wide){
   c = mix(c, vec3(.085,.035,.022)*uRoom, deep*.85);
   return c + vec3(1.,.36,.10)*(deep*.85 + halo*.20)*heat + vec3(1.,.74,.34)*deep*deep*max(heat-.62,0.)*.75;
 }
-vec3 metal(float kind, vec2 slope, vec2 px, float deep, vec3 P){ return kind < 1.5 ? bronze(slope,px,deep,P) : kind < 2.5 ? silver(slope,px,deep,P) : kind < 3.5 ? gold(slope,px,deep,P) : iron(slope,px,deep,P); }`;
+// Dark blue metal with points of light in it.
+vec3 night(vec2 slope, vec2 px, float deep, vec3 P){
+  vec3 r = bounce(slope*1.1, P); float d = max(dot(r,normalize(uLamp-P)),0.), h = -r.y+.35*r.x;
+  vec2 q = px/5.+uSeed, cell = floor(q), o = fract(q)-vec2(hash(cell),hash(cell+7.))*.7-.15; float point = step(.72,hash(cell+3.))*smoothstep(.16,.02,length(o));
+  return mix(vec3(.03,.04,.085), vec3(.13,.18,.34), smoothstep(-.4,.9,h))*uRoom + vec3(.45,.58,.95)*(pow(d,5.)*.2 + pow(d,40.)*.75)*lit + vec3(.75,.86,1.1)*point*(.45+d)*uRoom*(1.-deep);
+}
+// White gold.
+vec3 daylight(vec2 slope, vec2 px, float deep, vec3 P){
+  vec2 q = px*.013+uSeed; float e=.35; vec2 wave = vec2(noise(q+vec2(e,0))-noise(q-vec2(e,0)), noise(q+vec2(0,e))-noise(q-vec2(0,e)));
+  vec3 r = bounce(slope*1.05 + wave*.16, P); float d = max(dot(r,normalize(uLamp-P)),0.), h = -r.y+.35*r.x;
+  float room = .60 + .34*smoothstep(-.6,.6,h) + .16*smoothstep(.12,.0,abs(r.x-.28));
+  vec3 c = mix(vec3(1.,.76,.40), vec3(1.,.95,.82), smoothstep(-.75,.45,h))*(room*uRoom + (pow(d,4.)*.34 + pow(d,26.)*.7)*lit) + vec3(1.,.97,.88)*pow(d,170.)*1.5*lit;
+  return mix(c, vec3(.17,.095,.035)*(uRoom+lit*.3), deep*.9);
+}
+// These two as the hero page draws them, for the portrait at the end.
+vec3 wornNight(vec2 slope, vec2 px, float deep, vec3 P){
+  vec3 r = bounce(slope*.95 + (vec2(noise(px*.02+uSeed),noise(px*.02+uSeed+9.))-.5)*.30, P); float d = max(dot(r,normalize(uLamp-P)),0.), h = -r.y+.35*r.x, turn = clamp(.5+.9*r.x-.5*r.y+(noise(px*.008+uSeed)-.5)*.5, 0., 1.);
+  vec3 tint = mix(mix(vec3(.26,.42,.95), vec3(.58,.36,.88), smoothstep(.1,.55,turn)), vec3(.98,.84,.58), smoothstep(.55,.95,turn));
+  vec3 c = vec3(.045,.055,.10)*(.8+1.1*smoothstep(-.6,.7,h))*uRoom + tint*(smoothstep(.16,.0,abs(h-.34))*.10*uRoom + (pow(d,5.)*.20 + pow(d,30.)*.50)*lit);
+  vec2 cell = floor(px/5.), o = px/5.-cell-.5-(vec2(hash(cell+3.),hash(cell+8.))-.5)*.6; float own = hash(cell);
+  if (own > .972) c += mix(vec3(.72,.82,1.),vec3(1.,.9,.7),hash(cell+5.))*smoothstep(.26,.05,length(o))*(.22+.95*pow(.5+.5*cos((own*900.+r.x*1.6+r.y*1.1+uLamp.x*.0016)*6.283),6.))*uRoom;
+  return mix(c, vec3(.02,.022,.05)*uRoom, deep*.8);
+}
+vec3 wornDay(vec2 slope, vec2 px, float deep, vec3 P){
+  vec2 q = px*.016+uSeed; float e=.35; vec2 wave = vec2(noise(q+vec2(e,0))-noise(q-vec2(e,0)), noise(q+vec2(0,e))-noise(q-vec2(0,e))), grain = vec2(noise(px*.9+uSeed),noise(px*.9+uSeed+40.))-.5;
+  vec3 r = bounce(slope + wave*.20 + grain*.05, P); float d = max(dot(r,normalize(uLamp-P)),0.);
+  float room = clamp(.47 + .44*smoothstep(-.5,.6,-r.y+.35*r.x) + .16*smoothstep(.13,.0,abs(r.x-.30)), .90, 1.02);
+  vec3 c = vec3(1.,.90,.67)*(room*uRoom + (pow(d,4.)*.42 + pow(d,22.)*.85)*lit) + vec3(1.,.90,.66)*pow(d,150.)*2.4*lit;
+  return min(c*(.94+.12*noise(floor(px/46.+uSeed*3.)+.5)), vec3(1.,.975,.87)*max(uRoom,1.));
+}
+vec3 metal(float kind, vec2 slope, vec2 px, float deep, vec3 P){ return kind < 1.5 ? bronze(slope,px,deep,P) : kind < 2.5 ? silver(slope,px,deep,P) : kind < 3.5 ? gold(slope,px,deep,P) : kind < 4.5 ? iron(slope,px,deep,P) : kind < 5.5 ? night(slope,px,deep,P) : daylight(slope,px,deep,P); }`;
 
 /** A print: ink and paper from one picture, metal from a plate under it (red: how much, green: how high). */
 const PRINT = `${TOOLS}${METAL}
@@ -91,7 +121,7 @@ void main(){
       vec2 slope = vec2(texture(uPlate,uv+vec2(uTexel.x,0)).g - texture(uPlate,uv-vec2(uTexel.x,0)).g, texture(uPlate,uv+vec2(0,uTexel.y)).g - texture(uPlate,uv-vec2(0,uTexel.y)).g)*uDetail;
       float deep = smoothstep(.47,.16,t.g/max(amount,.01));
       float which = floor(texelFetch(uPlate, ivec2(uv*vec2(textureSize(uPlate,0))), 0).b*255./40. + .5); // blue can say which metal
-      float kind = which > .5 ? which : uKind; vec3 m = (uWorn > .5 && kind > 3.5 ? worn(slope, loc*uGrain, deep, world, textureLod(uPlate, uv, 3.2).rg) : metal(kind, slope, loc*uGrain, deep, world))*uTint*uBoost;
+      float kind = which > .5 ? which : uKind; vec3 m = (uWorn > .5 && kind > 3.5 ? (kind < 4.5 ? worn(slope, loc*uGrain, deep, world, textureLod(uPlate, uv, 3.2).rg) : kind < 5.5 ? wornNight(slope, loc*uGrain, deep, world) : wornDay(slope, loc*uGrain, deep, world)) : metal(kind, slope, loc*uGrain, deep, world))*uTint*uBoost;
       float line = clamp(length(slope)*1.5, 0., 1.);
       m += uHeat*hot*(.25 + 1.5*line) + uHeat*uGlow*front*line;
       c = m*amount*(1.-a) + c; a = amount*(1.-a) + a;
@@ -266,6 +296,82 @@ void main(){
   result = vec4(c, 1.)*a;
 }`;
 
+/** Stars that stand still in a wide room. From the front (`uTurn` 0) and from far enough away (`uEye.z` 1) each one is exactly where it belongs in the picture, from anywhere else they're a cloud. */
+const STARS_V = `#version 300 es
+layout(location=0) in vec2 a; layout(location=1) in vec4 iF; layout(location=2) in vec4 iC; layout(location=3) in vec4 iM;
+uniform vec3 uPlace, uEye; uniform vec2 uView, uLoose; uniform vec4 uTurn, uNow, uSun; // turn: sine and cosine, around the upright axis and around the level one. loose: how far some of them still are from their places. now: seconds, how far the line has come, how much they twinkle, how bright. sun: where its light has come to
+out vec2 q; out vec3 c;
+void main(){
+  vec3 P = vec3(iF.x*iF.z, (iF.y + 30.)*iF.z, (iF.z - 1.)*170.); P.xz = vec2(P.x*uTurn.y + P.z*uTurn.x, P.z*uTurn.y - P.x*uTurn.x); P.yz = vec2(P.y*uTurn.w - P.z*uTurn.z, P.z*uTurn.w + P.y*uTurn.z);
+  float w = uEye.z + P.z/170.; vec2 at = (P.xy - uEye.xy)/max(w, .001) - vec2(0., 30.); if (iM.z != 0.) at = mix(at, iM.zw, uLoose.x);
+  float age = uNow.x - iF.w, on = smoothstep(0., .05, age), flash = on*exp(-max(age, 0.)*5.), past = uNow.y - iM.x, met = step(0., past)*exp(-max(past, 0.)*22.);
+  float day = uSun.w > 0. ? smoothstep(0., uSun.w, length(at - uSun.xy) - uSun.z) : 1., tw = 1. + uNow.z*.3*sin(uNow.x*(4. + iM.y*7.) + iM.y*40.);
+  float size = iC.w*pow(clamp(1./max(w, .05), .3, 7.), .6)*(1. + flash*1.3 + met*.8);
+  c = iC.rgb*on*smoothstep(.04, .17, w)*tw*uNow.w*day*(1. + flash*2. + met*1.6); q = a*2. - 1.; vec2 p = uPlace.xy + (at + q*size)*uPlace.z;
+  gl_Position = c.r + c.g + c.b < .003 ? vec4(3., 3., 0., 1.) : vec4(p*2./uView*vec2(1., -1.), 0., 1.);
+}`;
+const STARS = `#version 300 es
+precision highp float; in vec2 q; in vec3 c; out vec4 o;
+void main(){
+  float r = dot(q,q); if (r > 1.) discard; vec2 b = abs(q);
+  float f = exp(-r*60.)*1.6 + exp(-r*10.)*.085 + (exp(-b.y*52.)*exp(-b.x*4.2) + exp(-b.x*52.)*exp(-b.y*4.2))*.40; o = vec4(c*f*(1.-r)*(1.-r), 0.);
+}`;
+/** One long thin line of light that grows from its first point to its last. */
+const THREAD_V = `#version 300 es
+layout(location=0) in vec2 iP; layout(location=1) in vec4 iN; layout(location=2) in vec2 iW;
+uniform vec3 uPlace; uniform vec2 uView, uWide; out float v, l, tone; out vec2 loc;
+void main(){ float w = iW.x < .05 ? 0. : max(iW.x*uWide.x, uWide.y); loc = iP; v = iN.z; l = iN.w; tone = iW.y; vec2 p = uPlace.xy + (iP + iN.xy*iN.z*w)*uPlace.z; gl_Position = vec4(p*2./uView*vec2(1., -1.), 0., 1.); }`;
+const THREAD = `#version 300 es
+precision highp float; in float v, l, tone; in vec2 loc; out vec4 o;
+uniform vec4 uNow, uSun; uniform vec3 uTint, uTint2; // now: how far it has come, how bright, how hot its end is, how long that lasts
+void main(){
+  float b = uNow.x - l; if (b < 0.) discard; float e = fwidth(v)*1.2, a = 1. - smoothstep(1. - max(e, .5), 1., abs(v));
+  float day = uSun.w > 0. ? smoothstep(0., uSun.w, length(loc - uSun.xy) - uSun.z) : 1.;
+  vec3 c = mix(uTint, uTint2, clamp(tone, 0., 1.)); c = mix(c, vec3(2.6,2.2,1.4), exp(-b*uNow.w)*.75)*(1. + uNow.z*exp(-b*uNow.w)); o = vec4(c*a*uNow.y*day, 0.);
+}`;
+/** A drop of ink: a ball with a neck that reaches up to where it hangs. */
+const DROP = `${TOOLS}
+in vec2 loc; out vec4 o; uniform vec4 uDrop, uForm; uniform vec3 uInside, uShine; // drop: middle x, y, radius, where its neck ends. form: half the neck's width, how flat, gloss, strength
+// It's round all the way up, so how wide it is at a height says everything about its shape.
+float half_(float y){ float R = uDrop.z, v = (y - uDrop.y)/(y > uDrop.y ? R : max(uDrop.y - uDrop.w, .01)); if (v >= 1. || v <= -1.) return 0.; return v > 0. ? R*sqrt(1. - v*v) : uForm.x*smoothstep(1., .96, -v) + (R - uForm.x)*pow(1. - v*v, mix(.5, 2.1, smoothstep(0., .75, -v))); }
+void main(){
+  vec2 p = vec2((loc.x - uDrop.x)/uForm.y, uDrop.y + (loc.y - uDrop.y)*uForm.y), q = (p - vec2(0., uDrop.y))/uDrop.z; float e = .02*uDrop.z, b = half_(p.y), slope = clamp((half_(p.y + e) - half_(p.y - e))/(2.*e), -4., 4.), w = fwidth(loc.x), d = q.y > 0. ? (length(q) - 1.)*uDrop.z : (abs(p.x) - b)/sqrt(1. + slope*slope); if (d > w || p.y < uDrop.w) discard;
+  float across = clamp(p.x/max(b, .0001), -1., 1.); vec3 n = normalize(vec3(across, -slope, sqrt(max(1. - across*across, 0.)))); float t = sqrt(max(1. - n.z*n.z, 0.));
+  vec3 c = vec3(.010,.009,.013);
+  // A window of light on its shoulder, a soft one below on the other side, and a thin edge all around.
+  float win = smoothstep(.035, -.02, abs(length((q - vec2(.10, .06))*vec2(1., .94)) - .66) - .10)*smoothstep(.0, .09, .62 - abs(atan(q.y - .06, q.x - .10) + 2.42)); win *= 1. - .85*smoothstep(.03, .0, abs(atan(q.y - .06, q.x - .10) + 2.72) - .02);
+  c += uShine*win*uForm.z; c += uShine*vec3(.50,.36,.22)*pow(max(dot(normalize(n.xy + .0001), normalize(vec2(.55,.8))), 0.), 3.)*smoothstep(.6,.97,t)*.5*uForm.z; c += uShine*pow(t, 7.)*.22;
+  // What's inside of it: first a spark, at last the whole morning.
+  float inner = exp(-dot(q - vec2(.0,.12), q - vec2(.0,.12))*5.5); c += uInside*(inner*1.25 + pow(t,3.)*.18);
+  float a = clamp(.5 - d/w, 0., 1.)*uForm.w; o = vec4(c*a, a);
+}`;
+/** The sky: night, the first light over the edge of the land, and rays that turn it to gold one after another. */
+const DAWN = `${TOOLS}${METAL}
+in vec2 uv, loc; in vec3 world; out vec4 result;
+uniform vec4 uSun, uSky, uFront, uClip; uniform vec3 uDisc, uDisc2; uniform float uAlpha, uLampR, uGrain, uScale, uClipR, uCalm; uniform vec2 uView; uniform mat3 uToCard;
+// sun: x, y, radius, how much of it is there. sky: edge of the land, strength of the first light, its half width, how blue. front: how far the gold has come, how hot its edge is, how unequal the rays are, how deep they're cut
+void main(){
+  float show = uAlpha; if (uClipR >= 0.) { vec2 s = gl_FragCoord.xy/uScale - uView*.5; vec3 q = uToCard*vec3(s.x, -s.y, 1.); float d = box(q.xy/q.z, uClip, uClipR); show *= clamp(.5 - d/max(fwidth(d),.0001), 0., 1.); }
+  if (show < .002) discard;
+  vec2 p = loc, d = p - uSun.xy; float r = length(d), up = max(uSky.x - p.y, 0.), g = uSky.y, wide = exp(-pow(p.x/uSky.z, 2.));
+  vec3 c = vec3(.016,.015,.022) + vec3(.014,.014,.030)*uSky.w*smoothstep(-100., uSky.x, p.y); c *= .93 + .14*noise(p*1.7);
+  c += g*wide*(vec3(.20,.045,.05)*exp(-up/46.) + vec3(.62,.20,.05)*exp(-up/17.) + vec3(1.15,.66,.22)*exp(-up/5.));
+  if (uFront.x > 0.) {
+    vec3 to = uLamp - world; lit = uKey*(uLampR*uLampR/(dot(to,to) + uLampR*uLampR));
+    // Rays of three widths. Each one is a flat strip with cut sides, and sets off on its own.
+    float k = (atan(d.x, -d.y)/6.28318 + .5)*84., i = floor(k), f = fract(k), h = hash(vec2(i, 3.)), side = mix(.30, .70, h); float j = i*2. + step(side, f), edge = min(min(f, abs(f - side)), 1. - f)*6.28318*r/84., own = hash(vec2(j, 11.));
+    float come = uFront.x*(1. + (own - .5)*uFront.z) - r, on = smoothstep(0., 1.2 + r*.012, come);
+    if (on > 0.) {
+      float lean = f < side ? (f < side*.5 ? -1. : 1.) : (f < (1. + side)*.5 ? -1. : 1.), cut = (1. - smoothstep(.12, .62, edge))*min(1., r/40.); vec2 T = vec2(-d.y, d.x)/max(r, .01);
+      vec2 slope = T*(lean*cut*.9 + (own - .5)*.34)*uFront.w; float line = smoothstep(.34, .12, edge)*smoothstep(8., 40., r);
+      vec3 m = gold(slope, loc*uGrain, line*.85*uFront.w, world); c = mix(c, m, on);
+    }
+    c += vec3(2.2,1.15,.34)*uFront.y*exp(-abs(come)/(2.5 + r*.03))*(.5 + .5*own);
+  }
+  if (uSun.w > 0.) { float s = smoothstep(.35, -.35, r - uSun.z), q = clamp(r/max(uSun.z, .01), 0., 1.); vec3 sun = mix(uDisc, uDisc2, smoothstep(.55, 1., q)); c = mix(c, sun, s*uSun.w); c += uDisc2*.34*exp(-max(r - uSun.z, 0.)/(uSun.z*.22))*(1. - s)*uSun.w*uCalm; }
+  result = vec4(c, 1.)*show;
+}`;
+
 const FULL = `#version 300 es
 layout(location=0) in vec2 a; out vec2 uv; void main(){ uv = a; gl_Position = vec4(a*2.-1., 0., 1.); }`;
 /** What's brighter than paper glows. */
@@ -295,4 +401,4 @@ void main(){
 
 export const SHADERS = { print: [QUAD, PRINT], cloth: [QUAD, CLOTH], dots: [DOTS_V, DOTS], beam: [QUAD, BEAM], bright: [FULL, BRIGHT], down: [FULL, DOWN], up: [FULL, UP], rays: [FULL, RAYS], lens: [FULL, LENS] };
 /** Only some scenes need these. They name them in `needs`. */
-export const MORE = { leaf: [LEAF_V, LEAF], fire: [QUAD, FIRE], falls: [QUAD, FALLS], ribbon: [RIBBON_V, RIBBON] };
+export const MORE = { leaf: [LEAF_V, LEAF], fire: [QUAD, FIRE], falls: [QUAD, FALLS], ribbon: [RIBBON_V, RIBBON], stars: [STARS_V, STARS], thread: [THREAD_V, THREAD], drop: [QUAD, DROP], dawn: [QUAD, DAWN] };

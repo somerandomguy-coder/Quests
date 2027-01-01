@@ -8,6 +8,8 @@ import { drawRocks, drawGate, drawFoam, drawPool, drawBoat, drawCoat, drawHelm, 
 export const needs = ["falls", "ribbon"];
 /** How far the final picture reaches beyond the card. */
 export const ROOM = { left: 24, top: 22, right: 27, bottom: 24, beside: 19 };
+/** What the portrait leaves out, because the scene shows it itself. */
+export const OFF = { companion: null };
 export const TIMES = { turn: 0.28, spill: 0.5, jump: 0.96, again: 1.68, dip: 2.24, draw: 2.62, swim: 3.02, over: 3.82, loose: 4.2, burst: 4.54, stop: 5.02, head: 5.1, blink: 5.72, shut: 5.58, lie: 5.96, words: 6.42, end: 7.95, still: 3 };
 const T = TIMES;
 export const sounds = [

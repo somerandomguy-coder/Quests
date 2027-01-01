@@ -26,7 +26,7 @@ export function momentOf(b = board) { const to = until(b), [next] = facedown(b);
 export function slots(b = board) { const down = new Set(facedown(b).map((g) => g.id)), all = owned(b); return SLOTS.map((slot) => ({ slot, pieces: all.filter((g) => g.slot === slot), down })); }
 /** What the hero wears now: { slot: piece or null }. Pieces that are still face down wait. */
 export function lookOf(b = board) {
-  const to = momentOf(b), down = new Set(facedown(b).map((g) => g.id)), look = wornAt(to, b.kept), before = gearAt(Math.min(to, seenTo(b))).worn;
+  const to = momentOf(b), down = new Set(facedown(b).map((g) => g.id)), look = wornAt(to, b.kept), before = gearAt(to > 100 ? 1 : Math.min(to, seenTo(b))).worn; // after 100, whatever still waits is replaced by what you set out with
   for (const slot of SLOTS) if (look[slot] && (down.has(look[slot].id) || !drawn(look[slot].id))) look[slot] = before[slot] && drawn(before[slot].id) ? before[slot] : owned(b).findLast((g) => g.slot === slot && !down.has(g.id)) ?? null;
   for (const g of owned(b)) if (g.level > to && turned.has(g.id) && (b.kept[`wear.${g.slot}`] ?? g.id) === g.id) look[g.slot] = g; // one of two that came together, turned over while the card still waits
   return look;

@@ -76,13 +76,13 @@ function claw(d, x, y, turn = 0, size = 1, kind = "iron") {
   });
 }
 /** A boot of five bands with three claws in front. `s` is the side the toes point to. */
-function talons(d, x, s, long, kind = "iron") {
+export function talons(d, x, s, long, kind = "iron") {
   const X = (v) => x + s * v, p = `M${X(-24)} 808 C${X(-4)} 794 ${X(26)} 798 ${X(42)} 820 C${X(62)} 836 ${X(long - 40)} 842 ${X(long - 20)} 867 L${X(-28)} 867Z`;
   d.metal(p, kind, (g) => { for (const v of [8, 24, 40, 56]) { ridge(g, `M${X(v)} ${800 + v * 0.3} C${X(v + 10)} ${826 + v * 0.1} ${X(v + 10)} 850 ${X(v + 4)} 868`, 6); groove(g, `M${X(v + 5)} ${803 + v * 0.3} C${X(v + 15)} ${828 + v * 0.1} ${X(v + 15)} 850 ${X(v + 9)} 868`, 3, 8); } }, 4);
   for (const v of [12, 30, 48]) d.line(`M${X(v)} ${804 + v * 0.36} C${X(v + 9)} 832 ${X(v + 9)} 852 ${X(v + 5)} 866`, 2);
   for (const [v, y, l] of [[long - 78, 838, 62], [long - 52, 846, 60], [long - 26, 856, 50]]) { const c = `M${X(v - 8)} ${y - 13} C${X(v + l * 0.5)} ${y - 12} ${X(v + l * 0.92)} ${y} ${X(v + l)} 874 C${X(v + l * 0.66)} ${y + 12} ${X(v + l * 0.3)} ${y + 13} ${X(v - 8)} ${y + 13}Z`; d.line(c, 9, CREAM); d.metal(c, kind, (g) => ridge(g, `M${X(v - 4)} ${y} C${X(v + l * 0.5)} ${y - 3} ${X(v + l * 0.8)} ${y + 4} ${X(v + l)} 871`, 8), 3.4); }
 }
-const spikedKnee = (kind) => (d, x, y) => { const p = poly(x - 27, y - 14, x, y - 26, x + 27, y - 14, x + 18, y + 14, x, y + 40, x - 18, y + 14); d.metal(p, kind, (g) => { ridge(g, p, 6); ridge(g, `M${x} ${y - 24} L${x} ${y + 36}`, 7); groove(g, `M${x - 17} ${y - 6} L${x} ${y + 4} L${x + 17} ${y - 6}`, 3.6, 8); }, 4); };
+export const spikedKnee = (kind) => (d, x, y) => { const p = poly(x - 27, y - 14, x, y - 26, x + 27, y - 14, x + 18, y + 14, x, y + 40, x - 18, y + 14); d.metal(p, kind, (g) => { ridge(g, p, 6); ridge(g, `M${x} ${y - 24} L${x} ${y + 36}`, 7); groove(g, `M${x - 17} ${y - 6} L${x} ${y + 4} L${x + 17} ${y - 6}`, 3.6, 8); }, 4); };
 function shins(kind) {
   return {
     front: { legs(d) { greave(d, 174, -11, kind, spikedKnee(kind)); greave(d, 292, 11, kind, spikedKnee(kind)); talons(d, 146, -1, 118, kind); talons(d, 322, 1, 92, kind); }, hand(d) { claw(d, 436, 406, 2, 0.94, kind); } },

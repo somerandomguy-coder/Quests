@@ -108,7 +108,7 @@ export const GEAR = [
   piece(51, "card", "the-falls", "The Falls", "There's a gate at the top. Blot has seen it too.", "silver"),
 
   piece(55, "companion", "blot-dragon", "Blot the Dragon", "Still thinks it fits on your shoulder.", "gold", SECRET),
-  piece(55, "head", "dragon-brow", "Dragon-Brow Helmet", "Something is missing on the brow.", "gold", SECRET),
+  piece(55, "head", "dragon-brow", "Dragon-Brow Helmet", "Something is missing on the brow.", "gold", { ...SECRET, later: { from: 63, name: "Pearl-Brow Helmet", line: "Nothing is missing any more." } }),
   piece(57, "body", "thousand-leaves", "Coat of a Thousand Leaves", "One of the pages is your first hill.", "gold"),
   piece(60, "pen", "dragon-pen", "Dragon-Wound Pen", "It holds the nib in its teeth, gently.", "gold"),
   piece(63, "card", "the-pearl", "The Pearl", "Nobody knows where Blot got it.", "gold"),

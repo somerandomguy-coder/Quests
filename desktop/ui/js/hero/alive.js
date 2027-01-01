@@ -23,6 +23,13 @@ export function slit({ x, y, r, path }) {
   return c;
 }
 
+/** Rings around one point. Each turns a little with the pointer, at a speed of its own. */
+export function wheels({ x, y, rings }) {
+  const box = el("span", { className: "h-layer", aria: { hidden: "true" } }), all = rings.map((q) => { const c = layer(), R = Math.ceil(q.r), g = fit(c, 2 * R, 2 * R); g.translate(R, R); q.paint(g); Object.assign(c.style, { left: px(x - R), top: px(y - R), transform: `rotate(${q.rest}deg)` }); return [c, q]; }); box.append(...all.map(([c]) => c));
+  onMove(box, (e) => { const q = box.getBoundingClientRect(), k = motion.on ? Math.max(-1, Math.min(1, (e.clientX - q.x - q.width / 2) / (innerWidth / 2))) + Math.max(-1, Math.min(1, (e.clientY - q.y - q.height / 2) / innerHeight)) * 0.5 : 0; for (const [c, r] of all) c.style.transform = `rotate(${(r.rest + k * r.far).toFixed(2)}deg)`; });
+  return box;
+}
+
 /** Small things in the air. They lie still, and the wind of the pointer carries them. */
 export function specks(w, h, what) {
   const [l, t, r, b] = what.box.map((v) => v * w), flat = what.flat ?? 0.5, W = Math.round(r - l), H = Math.round(b - t), c = layer(), g = fit(c, W, H);
@@ -36,7 +43,7 @@ export function specks(w, h, what) {
     paint(); if (most < 3 || !c.isConnected || !motion.on) { blowing = false; return false; }
   }); };
   onMove(c, (e) => {
-    const now = { x: e.clientX, y: e.clientY, t: e.timeStamp }, was = last; last = now; if (!motion.on || !was || now.t - was.t > 120) return;
+    const now = { x: e.clientX, y: e.clientY, t: e.timeStamp }, was = last; last = now; if (what.fall && motion.on && was && now.t - was.t < 120) { const f = Math.min(40, Math.hypot(now.x - was.x, now.y - was.y)) * 3; for (const p of all) p.v = Math.min(w * (0.6 + (p.s / w) * 24), p.v + f); return blow(); } if (!motion.on || !was || now.t - was.t > 120) return;
     const q = c.getBoundingClientRect(), k = q.width / W || 1, X = (now.x - q.x) / k, Y = (now.y - q.y) / k, near = w * 0.3; if (X < -near || Y < -near || X > W + near || Y > H + near) return;
     for (const p of all) { const d = Math.hypot(p.x - X, p.y - Y); if (d < near) { const f = (1 - d / near) * 7; p.u = Math.max(-170, Math.min(170, p.u + (now.x - was.x) * f)); p.v = Math.max(-170, Math.min(170, p.v + (now.y - was.y) * f)); } } blow();
   });

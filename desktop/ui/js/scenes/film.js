@@ -68,6 +68,11 @@ export class Film {
       let o = 0; for (const [i, n] of [[1, 3], [2, 3], [3, 3], [4, 4], [5, 4], [6, 2]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 76, o); gl.vertexAttribDivisor(i, 1); o += n * 4; }
     }
     if (needs.includes("ribbon")) { this.long = gl.createVertexArray(); gl.bindVertexArray(this.long); this.line = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.line); let o = 0; for (const [i, n] of [[0, 3], [1, 2], [2, 2], [3, 2]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 36, o); o += n * 4; } }
+    if (needs.includes("stars")) {
+      this.sky = gl.createVertexArray(); gl.bindVertexArray(this.sky); gl.bindBuffer(gl.ARRAY_BUFFER, this.corners); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); this.points = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.points);
+      for (const [i, n, o] of [[1, 4, 0], [2, 4, 16], [3, 4, 32]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 48, o); gl.vertexAttribDivisor(i, 1); }
+    }
+    if (needs.includes("thread")) { this.yarn = gl.createVertexArray(); gl.bindVertexArray(this.yarn); this.spun = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.spun); for (const [i, n, o] of [[0, 2, 0], [1, 4, 8], [2, 2, 24]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 32, o); } }
     gl.bindVertexArray(null);
     const one = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }); this.blank = this.picture(one);
     const g = one.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 1, 1); this.plain = this.picture(one);
@@ -163,6 +168,21 @@ export class Film {
     const gl = this.gl, L = { ...this.light, ...light }; this.use("ribbon"); this.set("uBoost", boost); this.set("uSoak", soak); gl.bindVertexArray(this.long); this.camera(); this.hold(0, ink, "uInk"); this.hold(1, plate, "uPlate"); this.set("uTexel", fine / plate.w, fine / plate.h); this.set("uShift", ...shift); this.set("uGold", ...gold); this.set("uDark", ...dark); this.set("uHeat", ...heat); this.set("uFlat", ...(flat ?? [0, 0, 0, 0])); this.set("uTube", tube); this.set("uDetail", detail); this.set("uGrain", grain); this.set("uSeed", seed); this.set("uAlpha", alpha);
     this.set("uLamp", ...L.lamp); this.set("uKey", ...L.key); this.set("uRoom", ...L.room); this.set("uLampR", L.reach); this.clip(clip); gl.drawArrays(gl.TRIANGLE_STRIP, from * 2, (to - from + 1) * 2); gl.bindVertexArray(this.vao);
   }
+
+  /** Puts stars on the graphics card, once: twelve numbers each, see STARS_V. */
+  strew(data) { const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, this.points); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); this.many_ = data.length / 12; }
+  /** Draws them. `place` is where (0, 0) lies in the window and how large a unit is. */
+  stars(place, eye, now, { sun = [0, 0, 0, 0], loose = [0, 0], turn = [0, 0] } = {}) { if (!this.many_ || now[3] < 0.003) return; const gl = this.gl; this.use("stars"); gl.bindVertexArray(this.sky); this.set("uPlace", ...place); this.set("uEye", ...eye); this.set("uLoose", ...loose); this.set("uTurn", Math.sin(turn[0]), Math.cos(turn[0]), Math.sin(turn[1]), Math.cos(turn[1])); this.set("uView", this.w, this.h); this.set("uNow", ...now); this.set("uSun", ...sun); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.many_); gl.bindVertexArray(this.vao); }
+  /** Puts one long line on the graphics card, once: points [x, y, width, colour]. */
+  spin(points) {
+    const n = points.length, d = new Float32Array(n * 16); let tx = 1, ty = 0;
+    points.forEach(([x, y, w, c], i) => { const a = points[Math.max(0, i - 1)], b = points[Math.min(n - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > 1e-4) { tx = (b[0] - a[0]) / l; ty = (b[1] - a[1]) / l; } for (const v of [-1, 1]) d.set([x, y, -ty / 2, tx / 2, v, i / (n - 1), w, c], (i * 2 + (v > 0 ? 1 : 0)) * 8); });
+    const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, this.spun); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); this.long_ = n;
+  }
+  thread(place, now, { tint, tint2 = tint, wide = 1, least = 0, sun = [0, 0, 0, 0] }) { if (now[0] <= 0 || now[1] < 0.003) return; const gl = this.gl; this.use("thread"); gl.bindVertexArray(this.yarn); this.set("uPlace", ...place); this.set("uView", this.w, this.h); this.set("uWide", wide, least); this.set("uNow", ...now); this.set("uTint", ...tint); this.set("uTint2", ...tint2); this.set("uSun", ...sun); gl.drawArrays(gl.TRIANGLE_STRIP, 0, Math.min(this.long_, Math.ceil(now[0] * (this.long_ - 1)) + 1) * 2); gl.bindVertexArray(this.vao); }
+  drop(place, [x, y, r, tip], { neck = 0.2, flat = 1, gloss = 1, alpha = 1, inside = [0, 0, 0], shine = [1, 1, 1] } = {}) { if (alpha < 0.003) return; const gl = this.gl, top = Math.min(tip, y - r * 1.3) - 0.5; this.use("drop"); gl.bindVertexArray(this.vao); this.camera(); this.set("uM", place.m); this.set("uBox", x - r * 1.6, top, r * 3.2, y + r * 1.5 - top); this.set("uUV", 0, 0, 1, 1); this.set("uDrop", x, y, r, tip); this.set("uForm", neck, flat, gloss, alpha); this.set("uInside", ...inside); this.set("uShine", ...shine); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+  /** The sky, as large as `box`. See DAWN. */
+  dawn(place, box, { sun, sky, front, disc, disc2 = disc, calm = 1, grain = 4, alpha = 1, clip = true, seed = 9, light = {} }) { if (alpha < 0.003) return; const gl = this.gl, L = { ...this.light, ...light }; this.use("dawn"); gl.bindVertexArray(this.vao); this.camera(); this.set("uM", place.m); this.set("uBox", ...box); this.set("uUV", 0, 0, 1, 1); this.set("uTurn", [1, 0, 0, 0, 1, 0, 0, 0, 1]); this.set("uSeed", seed); this.set("uSun", ...sun); this.set("uSky", ...sky); this.set("uFront", ...front); this.set("uDisc", ...disc); this.set("uDisc2", ...disc2); this.set("uCalm", calm); this.set("uGrain", grain); this.set("uAlpha", alpha); this.set("uLamp", ...L.lamp); this.set("uKey", ...L.key); this.set("uRoom", ...L.room); this.set("uLampR", L.reach); this.clip(clip); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
 
   /** One spark for the next `flush`. `cover` 0 is pure light, 1 hides what's behind it. */
   dot(x, y, z, size, color, { cover = 0, long = 1, turn = 0 } = {}) { this.dots.push(x, y, z, size, long, turn, color[0], color[1], color[2], cover); }
