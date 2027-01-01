@@ -10,7 +10,7 @@ export function shape(w, h) {
   const e = w * 0.02, band = w * 0.036, x = w * 0.082, top = w * 0.175, foot = h - w * 0.215;
   return { e, band, x, top, foot, pw: w - 2 * x, ph: foot - top, cx: w * 0.5, cy: top + (foot - top) * 0.395, r: w * 0.385, numeral: [e + band, top], title: [foot, h - e - band] };
 }
-const kept = (make) => { const all = new Map(); return (w, h) => { const k = `${w}|${h}`; if (!all.has(k)) { if (all.size > 3) all.clear(); all.set(k, make(w, h)); } return all.get(k); }; };
+export const kept = (make) => { const all = new Map(); return (w, h) => { const k = `${w}|${h}`; if (!all.has(k)) { if (all.size > 3) all.clear(); all.set(k, make(w, h)); } return all.get(k); }; };
 const lines = (w, s) => ({ w, h: s.foot, cx: s.cx, cy: s.cy, r: s.r * 1.12, n: 170, seed: 9, thick: [1, 8], depth: 0.42 });
 
 const flatRing = (g, { e, band: b }, w, h) => { const ring = new Path2D(); ring.rect(e, e, w - 2 * e, h - 2 * e); ring.rect(e + b, e + b, w - 2 * (e + b), h - 2 * (e + b)); g.fillStyle = flat; g.fill(ring, "evenodd"); };
@@ -28,16 +28,16 @@ function stud(g, x, y, r, won) {
   g.fillStyle = s; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
 }
 /** On top of the gold: a dark ring around every stud that's won, and a glint on it. */
-function glints(g, w, h, level, from = 0) {
+export function glints(g, w, h, level, from = 0) {
   const all = studs(w, h).slice(from, level), r = w * 0.0125, ring = new Path2D(), glint = new Path2D(); for (const [x, y] of all) { ring.moveTo(x + r, y); ring.arc(x, y, r, 0, TAU); const X = x - r * 0.3, Y = y - r * 0.36, q = r * 0.34; glint.moveTo(X + q, Y); glint.arc(X, Y, q, 0, TAU); }
   g.strokeStyle = "#2a1a08"; g.lineWidth = Math.max(1, w * 0.0036); g.stroke(ring); g.fillStyle = "#fff6d8"; g.fill(glint);
 }
-const frame = (g, w, h, level) => { flatRing(g, shape(w, h), w, h); studs(w, h).forEach(([x, y], i) => stud(g, x, y, w * (i < level ? 0.0162 : 0.0125), i < level)); };
-const inPicture = (g, s, paint) => { g.save(); g.beginPath(); g.rect(s.x, s.top, s.pw, s.ph); g.clip(); paint(); g.restore(); };
+export const frame = (g, w, h, level) => { flatRing(g, shape(w, h), w, h); studs(w, h).forEach(([x, y], i) => stud(g, x, y, w * (i < level ? 0.0162 : 0.0125), i < level)); };
+export const inPicture = (g, s, paint) => { g.save(); g.beginPath(); g.rect(s.x, s.top, s.pw, s.ph); g.clip(); paint(); g.restore(); };
 
 export const goldPlate = (w, h, level = 1) => sheet(`portrait|${w}|${h}|${level}`, w, h, (g) => { const s = shape(w, h); frame(g, w, h, level); inPicture(g, s, () => { goldLines(g, w, s); sun(g, s, w); }); });
 /** Every third focus line is gold. */
-const goldLines = (g, w, s) => focusLines(lines(w, s), (p, i) => { if (i % 3 === 0) { g.fillStyle = flat; g.fill(p); } });
+export const goldLines = (g, w, s) => focusLines(lines(w, s), (p, i) => { if (i % 3 === 0) { g.fillStyle = flat; g.fill(p); } });
 /** The sun: rays and a ring of punched dots. */
 function sun(g, s, w) {
   g.fillStyle = rays(g, s.cx, s.cy, 96, 44); g.beginPath(); g.arc(s.cx, s.cy, s.r, 0, TAU); g.fill();
@@ -45,9 +45,9 @@ function sun(g, s, w) {
   const c = new Path2D(); c.arc(s.cx, s.cy, s.r * 0.9, 0, TAU); raised(g, c, 1.6);
 }
 
-const night = (g, w, s) => inPicture(g, s, () => { g.fillStyle = INK; g.fillRect(s.x, s.top, s.pw, s.ph); g.fillStyle = CREAM; focusLines(lines(w, s), (p, i) => { if (i % 3) g.fill(p); }); });
+export const night = (g, w, s) => inPicture(g, s, () => { g.fillStyle = INK; g.fillRect(s.x, s.top, s.pw, s.ph); g.fillStyle = CREAM; focusLines(lines(w, s), (p, i) => { if (i % 3) g.fill(p); }); });
 /** The black rules around the picture. */
-const rules = (g, w, h, s) => { g.strokeStyle = INK; g.lineWidth = Math.max(1.6, w * 0.0058); g.strokeRect(s.x, s.top, s.pw, s.ph); g.lineWidth = Math.max(1, w * 0.003); const i = s.e + s.band + w * 0.012; g.strokeRect(i, i, w - 2 * i, h - 2 * i); };
+export const rules = (g, w, h, s) => { g.strokeStyle = INK; g.lineWidth = Math.max(1.6, w * 0.0058); g.strokeRect(s.x, s.top, s.pw, s.ph); g.lineWidth = Math.max(1, w * 0.003); const i = s.e + s.band + w * 0.012; g.strokeRect(i, i, w - 2 * i, h - 2 * i); };
 /** Dots on the sun. */
 const shade = (g, w, s) => { g.save(); g.beginPath(); g.arc(s.cx, s.cy, s.r * 0.885, 0, TAU); g.clip(); tone(g, { x: s.cx - s.r, y: s.cy - s.r, w: s.r * 2, h: s.r * 2, step: w / 96 }, (x, y) => Math.max(0, (s.cy - y) / s.r + 0.2) * 0.42); g.restore(); };
 /** Under the gold: the black night and the cream focus lines. */

@@ -1,5 +1,5 @@
 // The new portrait, in layers, so that light can come between them. The drawings come from the hero page.
-import { ready, bust, backdrop, wearable } from "../hero/pieces.js";
+import { ready, bust, bustSteps, backdrop, wearable } from "../hero/pieces.js";
 import { roman } from "../signs.js";
 import { sheet } from "./ink.js";
 
@@ -10,7 +10,8 @@ export async function pictures() { const [stock, cloth] = await Promise.all([pic
 /** `w` by `h` is the card on the page, `k` how many pixels each of its pixels gets. `look` is what the hero wears, as `wornAt()` says, and `to` the drawing of it, if the page has made it already. */
 export function* portrait(film, { from, to, look, level, title, w, h, k, stock }) {
   look = wearable(look); const card = backdrop(look), x = w * 0.082, top = w * 0.175, foot = h - w * 0.215, out = { w, h };
-  // Where things sit, as on the hero page.
+  // Where things sit, as on the hero page. Rich drawings are made in parts first, because in one go they take too long.
+  for (const step of card.ahead?.(w, h) ?? []) { step(); yield; }
   out.shape = { cx: w * 0.5, cy: top + (foot - top) * 0.395, r: w * 0.385, x, top, foot };
   out.paper = film.picture(sheet(w, h, k, (g) => { const p = g.createPattern(stock, "repeat"); p.setTransform(new DOMMatrix().scale(0.5)); g.fillStyle = p; g.fillRect(0, 0, w, h); card.under(g, w, h, level); })); yield;
   out.gold = film.picture(card.plate(w, h, level)); yield;
@@ -23,6 +24,15 @@ export function* portrait(film, { from, to, look, level, title, w, h, k, stock }
       g.font = `700 ${px}px Brygada`; g.letterSpacing = `${gap}px`; lines.forEach((line, i) => g.fillText(q === ".h-title" ? line.toUpperCase() : line, w / 2 + gap / 2, (a + b) / 2 + px * (0.03 + i - (lines.length - 1) / 2)));
     }
   })); yield;
+  if (!to?.ink) for (const step of bustSteps(look, w, h)) { step(); yield; }
   const b = to?.ink ? to : bust(look, w, h), m = b.margin ?? 0; out.figure = film.picture(b.ink); yield; out.metal = b.plate && film.picture(b.plate); out.box = b.box ?? [-m, -m, b.w, b.h]; yield;
+  out.reach = reach(b.ink, out.box, w, h); yield;
   return out;
+}
+/** How far the drawing really goes beyond the card: left, above, right and below, in hundredths of the card's width. */
+function reach(ink, [x, y, bw, bh], w, h) {
+  const W = 200, H = Math.round((W * bh) / bw), g = new OffscreenCanvas(W, H).getContext("2d", { willReadFrequently: true }); g.drawImage(ink, 0, 0, W, H);
+  const d = g.getImageData(0, 0, W, H).data, q = bw / W; let a = W, b = H, c = 0, e = 0;
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (d[(j * W + i) * 4 + 3] > 40) { if (i < a) a = i; if (i > c) c = i; if (j < b) b = j; if (j > e) e = j; }
+  return [-(x + a * q), -(y + b * q), x + (c + 1) * q - w, y + (e + 1) * q - h].map((v) => Math.max(0, (v / w) * 100));
 }

@@ -37,6 +37,8 @@ export const emboss = (g, d, v = 205, cut = 2.4) => { if (cut) groove(g, d, cut 
 export const boss = (g, x, y, r) => { const s = g.createRadialGradient(x - r * 0.15, y - r * 0.2, 0, x, y, r); for (const [k, v] of [[0, 250], [0.45, 222], [0.8, 130], [0.9, 52], [1, 60]]) s.addColorStop(k, high(v)); g.fillStyle = s; g.fill(circle(x, y, r)); };
 export const ring = (x, y, r) => circle(x, y, r);
 
+/** Runs all steps at once. */
+export const through = (steps) => { for (;;) { const s = steps.next(); if (s.done) return s.value; } };
 // All of it is drawn without the graphics card. New sorts of shading, clips and gradients make the card wait up to half a second the first time.
 export class Desk {
   /** `w` by `h` in CSS pixels. The drawing's own point (0, 0) lies at x, y, and one of its units is k pixels. */
@@ -70,21 +72,23 @@ export class Desk {
   glow(paint) { this.glows.push([this.I.getTransform(), paint]); return this; }
 
   /** Puts the cream edge around all of it, and gives back the ink, and the plate if there's metal. */
-  done(edge = 6) {
+  done(edge = 6) { return through(this.finish(edge)); }
+  /** The same in steps of about 20 ms, for when the page has to stay smooth. */
+  *finish(edge = 6) {
     const s = dpr(), { width: W, height: H } = this.I.canvas, fresh = () => { const c = document.createElement("canvas"); c.width = W; c.height = H; return c.getContext("2d", { willReadFrequently: true }); };
     const whole = fresh(), shown = fresh(), out = fresh(), ink = this.I.canvas, plate = this.M.canvas, r = edge * this.k * s;
     shown.imageSmoothingQuality = whole.imageSmoothingQuality = "high";
     if (this.metalUsed) { shown.drawImage(plate, 0, 0, W, H); shown.globalCompositeOperation = "destination-out"; shown.drawImage(ink, 0, 0); }
-    whole.drawImage(ink, 0, 0); if (this.metalUsed) whole.drawImage(plate, 0, 0, W, H);
-    if (edge) { for (const [n, q] of [[16, 1], [8, 0.5]]) for (let i = 0; i < n; i++) out.drawImage(whole.canvas, Math.cos((i / n) * TAU) * r * q, Math.sin((i / n) * TAU) * r * q); out.globalCompositeOperation = "source-in"; out.fillStyle = CREAM; out.fillRect(0, 0, W, H); out.globalCompositeOperation = "destination-over"; }
+    whole.drawImage(ink, 0, 0); if (this.metalUsed) whole.drawImage(plate, 0, 0, W, H); yield;
+    if (edge) { for (const [n, q] of [[16, 1], [8, 0.5]]) { for (let i = 0; i < n; i++) out.drawImage(whole.canvas, Math.cos((i / n) * TAU) * r * q, Math.sin((i / n) * TAU) * r * q); yield; } out.globalCompositeOperation = "source-in"; out.fillStyle = CREAM; out.fillRect(0, 0, W, H); out.globalCompositeOperation = "destination-over"; }
     if (this.glows.length) { // light ends softly where the canvas ends
       const g = fresh(); for (const [m, paint] of this.glows) { g.save(); g.setTransform(m); paint(g); g.restore(); }
       g.globalCompositeOperation = "destination-in"; for (const [x, y] of [[W, 0], [0, H]]) { const f = g.createLinearGradient(0, 0, x, y); for (const [k, a] of [[0, "0"], [0.03, "3"], [0.14, "f"], [0.86, "f"], [0.97, "3"], [1, "0"]]) f.addColorStop(k, `#000${a}`); g.fillStyle = f; if (x) g.fillRect(0, 0, W, H); }
-      out.drawImage(g.canvas, 0, 0);
+      out.drawImage(g.canvas, 0, 0); yield;
     }
     if (this.metalUsed) { out.globalCompositeOperation = "destination-out"; out.drawImage(shown.canvas, 0, 0); }
     out.globalCompositeOperation = "source-over"; out.drawImage(ink, 0, 0);
-    if (!this.metalUsed) return { ink: out.canvas, plate: null, w: this.w, h: this.h };
+    if (this.metalUsed) yield; else return { ink: out.canvas, plate: null, w: this.w, h: this.h };
     const g = this.M; g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "destination-over"; g.fillStyle = "#000"; g.fillRect(0, 0, plate.width, plate.height); g.globalCompositeOperation = "lighter"; g.drawImage(this.K.canvas, 0, 0);
     return { ink: out.canvas, plate, w: this.w, h: this.h };
   }

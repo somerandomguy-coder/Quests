@@ -39,11 +39,19 @@ vec2 relief(vec2 p) {
   return clamp(wave * 1.5 + sign(d) * exp(-abs(d) / 30.) * .34 + (noise(p / 74.).bg - .5) * .16, -1., 1.);
 }
 `;
-// Both pictures at once: the colour, and how the surface leans with how much of it is gold.
+// There are two pictures: the colour, and how the surface leans with how much of it is gold. Each has its own program and is drawn by itself:
+// a program that fills both at once is compiled a second time when it's first used, and the whole window stands still for that.
 const OUT = `
 float words() { vec2 at = gl_FragCoord.xy * uPixel; return texture(uWords, vec2(at.x, 1. - at.y)).r; }
-layout(location = 0) out vec4 oColour; layout(location = 1) out vec4 oSurface;
-void put(vec3 c, float a, vec2 lean, float gold) { oColour = vec4(sqrt(c), 1.) * a; oSurface = vec4(lean * .5 + .5, gold, 1.) * a; }`;
+out vec4 oPicture;
+#if PART == 0
+void put(vec3 c, float a, vec2 lean, float gold) { oPicture = vec4(sqrt(c), 1.) * a; }
+#else
+void put(vec3 c, float a, vec2 lean, float gold) { oPicture = vec4(lean * .5 + .5, gold, 1.) * a; }
+#endif
+`;
+/** The same drawing for one of the two pictures. */
+export const part = ({ vertex, fragment }, n) => ({ vertex, fragment: fragment.replace("#version 300 es", `#version 300 es\n#define PART ${n}`) });
 
 const LINE = `
 float ln(float d, float w, float px) { return (1. - smoothstep(max(0., w - px) * .5, (w + px) * .5 + px * .15, abs(d))) * min(1., w / px); }`;
@@ -63,7 +71,7 @@ void main() {
   vec4 n1 = noise(p / 330.), n2 = noise(p / 61.);
   vec2 e = abs(p - (uSheet.xy + uSheet.zw) * .5) - (uSheet.zw - uSheet.xy) * .5;
   float inside = -max(e.x, e.y), rim = length(max(e + 16., 0.)) + min(max(e.x, e.y) + 16., 0.) - 16. + n1.r * 5. + n2.r * 2.5;
-  if (rim > px) { oColour = vec4(0.); oSurface = vec4(0.); return; }
+  if (rim > px) { oPicture = vec4(0.); return; }
 
   float sd = land(p) + (n2.r - .5) * 2.6 + (n1.g - .5) * 1.2;
   vec3 c = ground(p, sd, W);

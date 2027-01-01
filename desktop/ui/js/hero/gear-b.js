@@ -3,10 +3,10 @@ import { INK, CREAM, TAU, rng } from "./ink.js";
 import { RED, P, circle, oval, poly, join, move, wedge, hatch, groove, ridge, emboss, boss } from "./brush.js";
 import { A, NIB, SLIT, LETTER, WINGS, FLAP, lantern, EYES, eyes } from "./gear-a.js";
 
-const cubic = ([x0, y0, x1, y1, x2, y2, x3, y3]) => (u) => { const v = 1 - u, a = v * v * v, b = 3 * v * v * u, c = 3 * v * u * u, e = u * u * u, dx = 3 * (v * v * (x1 - x0) + 2 * v * u * (x2 - x1) + u * u * (x3 - x2)), dy = 3 * (v * v * (y1 - y0) + 2 * v * u * (y2 - y1) + u * u * (y3 - y2)), l = Math.hypot(dx, dy) || 1; return [a * x0 + b * x1 + c * x2 + e * x3, a * y0 + b * y1 + c * y2 + e * y3, dy / l, -dx / l, (Math.atan2(dy, dx) * 180) / Math.PI]; };
+export const cubic = ([x0, y0, x1, y1, x2, y2, x3, y3]) => (u) => { const v = 1 - u, a = v * v * v, b = 3 * v * v * u, c = 3 * v * u * u, e = u * u * u, dx = 3 * (v * v * (x1 - x0) + 2 * v * u * (x2 - x1) + u * u * (x3 - x2)), dy = 3 * (v * v * (y1 - y0) + 2 * v * u * (y2 - y1) + u * u * (y3 - y2)), l = Math.hypot(dx, dy) || 1; return [a * x0 + b * x1 + c * x2 + e * x3, a * y0 + b * y1 + c * y2 + e * y3, dy / l, -dx / l, (Math.atan2(dy, dx) * 180) / Math.PI]; };
 /** Both edges of a band along a curve, as one shape. */
-function along(way, a, b, n = 30) { const f = cubic(way), p = new Path2D(); for (let i = 0; i <= n; i++) { const [x, y, nx, ny] = f(i / n), q = typeof a === "function" ? a(i / n) : a; p.lineTo(x + nx * q, y + ny * q); } for (let i = n; i >= 0; i--) { const [x, y, nx, ny] = f(i / n), q = typeof b === "function" ? b(i / n) : b; p.lineTo(x + nx * q, y + ny * q); } p.closePath(); return p; }
-const lengthOf = (way) => { const f = cubic(way); let l = 0, [x, y] = f(0); for (let i = 1; i <= 24; i++) { const [X, Y] = f(i / 24); l += Math.hypot(X - x, Y - y); x = X; y = Y; } return l; };
+export function along(way, a, b, n = 30) { const f = cubic(way), p = new Path2D(); for (let i = 0; i <= n; i++) { const [x, y, nx, ny] = f(i / n), q = typeof a === "function" ? a(i / n) : a; p.lineTo(x + nx * q, y + ny * q); } for (let i = n; i >= 0; i--) { const [x, y, nx, ny] = f(i / n), q = typeof b === "function" ? b(i / n) : b; p.lineTo(x + nx * q, y + ny * q); } p.closePath(); return p; }
+export const lengthOf = (way) => { const f = cubic(way); let l = 0, [x, y] = f(0); for (let i = 1; i <= 24; i++) { const [X, Y] = f(i / 24); l += Math.hypot(X - x, Y - y); x = X; y = Y; } return l; };
 
 // ---------- The face of a bronze drum ----------
 /** Fourteen rays shaped like nibs, and rings around them: dots, a ladder, letters that fly, dots, and the rim. */
@@ -81,19 +81,19 @@ function band(d, way, wide, t, size = 1) {
 }
 
 // ---------- Hands and shins ----------
-function greave(d, x, lean) {
+export function greave(d, x, lean, kind = "bronze", cap = knee) {
   const p = `M${x - 42} 652 C${x - 30} 634 ${x + 28} 634 ${x + 40} 652 L${x + 35 + lean} 748 L${x + 22 + lean} 812 L${x - 2 + lean} 832 L${x - 26 + lean} 812 L${x - 40 + lean} 748Z`;
   for (const y of [694, 772]) { d.line(`M${x - 46 + lean} ${y} L${x + 42 + lean} ${y}`, 15); }
-  d.metal(p, "bronze", (g) => { ridge(g, `M${x - 1} 660 L${x - 2 + lean} 828`, 9); groove(g, `M${x - 33} 690 L${x - 31 + lean} 748 L${x - 20 + lean} 800 M${x + 31} 690 L${x + 27 + lean} 748 L${x + 17 + lean} 800`, 3, 44); for (const y of [694, 772]) ridge(g, `M${x - 46} ${y} L${x + 46} ${y}`, 7); }, 4);
+  d.metal(p, kind, (g) => { ridge(g, `M${x - 1} 660 L${x - 2 + lean} 828`, 9); groove(g, `M${x - 33} 690 L${x - 31 + lean} 748 L${x - 20 + lean} 800 M${x + 31} 690 L${x + 27 + lean} 748 L${x + 17 + lean} 800`, 3, 44); for (const y of [694, 772]) ridge(g, `M${x - 46} ${y} L${x + 46} ${y}`, 7); }, 4);
   d.clip(p, () => d.ink(hatch(12, (i) => [x + 42 + lean, 668 + i * 13, x + 22 - (i % 3) * 3 + lean, 671 + i * 12.6], 5))); d.ink(wedge(x - 30 + lean, 800, x - 36 + lean, 760, x - 31, 690, 4.5), CREAM);
-  knee(d, x - 1, 654);
+  cap(d, x - 1, 654);
 }
 function knee(d, x, y) { d.metal(circle(x, y, 25), "bronze", (g) => { ridge(g, circle(x, y, 22), 5); for (let i = 0; i < 10; i++) emboss(g, move(NIB, x, y, i * 36, 19, 21), 196, 1); boss(g, x, y, 9); }, 4); for (let i = 0; i < 10; i++) d.line(move("M0 -.5 L0 -.86", x, y, i * 36, 20), 2); d.line(circle(x, y, 9.5), 2); }
-function glove(d, x, y, turn = 0, size = 1) {
+export function glove(d, x, y, turn = 0, size = 1, kind = "bronze") {
   d.at(x, y, turn, size, () => {
-    const cuff = "M-31 26 L31 26 L42 62 C16 72 -16 72 -42 62Z"; d.metal(cuff, "bronze", (g) => { ridge(g, "M-40 59 C-16 69 16 69 40 59", 7); ridge(g, "M-30 31 L30 31", 6); for (let i = -2; i < 3; i++) boss(g, i * 14, 47 + (4 - i * i) * 0.8, 3.4); }, 4);
+    const cuff = "M-31 26 L31 26 L42 62 C16 72 -16 72 -42 62Z"; d.metal(cuff, kind, (g) => { ridge(g, "M-40 59 C-16 69 16 69 40 59", 7); ridge(g, "M-30 31 L30 31", 6); for (let i = -2; i < 3; i++) boss(g, i * 14, 47 + (4 - i * i) * 0.8, 3.4); }, 4);
     const fist = "M-33 -24 C-18 -36 16 -37 31 -23 C38 -8 37 18 29 28 C8 36 -20 34 -33 24 C-39 8 -39 -10 -33 -24Z";
-    d.metal(fist, "bronze", (g) => { for (const [Y, n] of [[-18, 4], [0, 4], [17, 4]]) for (let i = 0; i < n; i++) emboss(g, oval(-23 + i * 15.5, Y, 7.4, 8), 212, 1.4); }, 4);
+    d.metal(fist, kind, (g) => { for (const [Y, n] of [[-18, 4], [0, 4], [17, 4]]) for (let i = 0; i < n; i++) emboss(g, oval(-23 + i * 15.5, Y, 7.4, 8), 212, 1.4); }, 4);
     for (const Y of [-9, 9]) d.line(`M-36 ${Y} C-12 ${Y - 5} 12 ${Y - 5} 35 ${Y}`, 2.4); for (const X of [-15.5, 0, 15.5]) d.line(`M${X} -32 L${X} 28`, 1.8);
     d.ink(hatch(5, (i) => [36, -14 + i * 9, 24, -12 + i * 9], 4));
   });
@@ -154,6 +154,8 @@ function beaked(d, { cx, cy, size, turn = 0, t = 5, backside = false }) {
   });
 }
 
+/** Cloaks that reach the ground. From behind they hide the hands. */
+export const LONG = new Set(["long-mantle", "winter-mantle", "scale-cloak", "cloud-mantle", "night-mantle", "every-sky"]);
 export const B = {
   "sunrise-helmet": {
     front: { head(d) { kettle(d, { cx: 232, top: 26, bowl: 120, brim: 176, y: 138, drop: 16, dip: 28, t: 5, ray: 46 }); } },
@@ -197,7 +199,7 @@ export const B = {
     front: { legs(d) { greave(d, 174, -11); greave(d, 292, 11); }, hand(d) { glove(d, 434, 408, 4, 0.98); } },
     back: {
       legs(d) { for (const [x, l] of [[164, -12], [288, 12]]) { for (const y of [662, 742]) { d.line(`M${x - 40 + l * 0.6} ${y} L${x + 40 + l * 0.6} ${y}`, 15); d.line(`M${x - 40 + l * 0.6} ${y} L${x + 40 + l * 0.6} ${y}`, 2, CREAM); } for (const s of [-1, 1]) { const q = `M${x + s * 46} 628 C${x + s * 30} 640 ${x + s * 30} 740 ${x + l + s * 26} 790 L${x + l + s * 40} 780 C${x + s * 50} 730 ${x + s * 52} 680 ${x + s * 46} 628Z`; d.metal(q, "bronze", (g) => ridge(g, q, 6), 3.6); } } },
-      hand(d) { glove(d, 41, 584, 186, 0.96); },
+      hand(d, look) { if (!LONG.has(look.cloak?.id)) glove(d, 41, 584, 186, 0.96); },
     },
   },
   "drum-shield": {

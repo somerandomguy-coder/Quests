@@ -4,7 +4,7 @@ main.hero .h-page { display: flex; justify-content: center; align-items: flex-st
 main.hero .h-page.narrow { flex-direction: column; align-items: center; gap: 24px; }
 main.hero [hidden] { display: none !important; }
 
-main.hero .h-card { position: relative; flex: none; display: block; border-radius: 14px; transform-style: preserve-3d; }
+main.hero .h-card { position: relative; z-index: 1; flex: none; display: block; border-radius: 14px; transform-style: preserve-3d; }
 main.hero .h-card:focus-visible { outline-offset: 5px; border-radius: 16px; }
 main.hero .h-turn, main.hero .h-face { position: absolute; inset: 0; display: block; }
 main.hero .h-turn, main.hero .h-face { transform-style: preserve-3d; }

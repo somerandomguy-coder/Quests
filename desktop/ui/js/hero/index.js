@@ -5,26 +5,38 @@ import { invoke } from "../../shared/backend.js";
 import * as Q from "../../shared/quests.js";
 import { motion } from "../../shared/motion.js";
 import { el, px, rehearse } from "../card.js";
-import { foil, run, wake, prepare as prepareMetal, roomFor } from "../foil.js";
+import { foil, run, wake, prepare as prepareMetal, roomFor, noCard } from "../foil.js";
 import { svg, draw as drawSign, sign, label, roman } from "../signs.js";
 import { rarity, raised } from "../plates.js";
 import { heroPlate } from "./wheel.js";
 import { INK, CREAM, RED, fit, rng, place, load, loaded, sheet } from "./ink.js";
 import { shape, figure } from "./portrait.js";
-import { wearable, standing, bust, backdrop, plain, tallest, reach, loose, eyesOf, GAZE, GAP } from "./pieces.js";
-import { chartAt, stageAt } from "../legend/data.js";
+import { wearable, standing, bust, bustSteps, backdrop, plain, standingSteps, tallest, reach, beyond, loose, eyesOf, ripples, GAZE, GAP, gap } from "./pieces.js";
+import { slit, specks, wave } from "./alive.js";
+import { chartAt, stageAt, scenesWaiting } from "../legend/data.js";
 import { drawRoom, sheetParts, lookOf, lookAfter, momentOf, titleOf, turnedOver } from "../wardrobe/index.js";
-import { waiting, playScene } from "../scenes/index.js";
+import { waiting as waitingScene, playScene } from "../scenes/index.js";
 export { facedown } from "../wardrobe/state.js";
 
-let turned = false, turning = null, rising = null, paints = [], seen = null, worn = null, playing = false, here = false, entering = false, dry = null;
+let turned = false, turning = null, rising = null, paints = [], seen = null, worn = null, playing = false, here = false, entering = false, dry = null, slow = null, faint = false, painted = false;
+/** The scene that waits for the card to be turned. While the page is only painted ahead, nothing is made ready for it. */
+const waiting = (b) => (dry || faint ? scenesWaiting(b.player.level, b.kept ?? {})[0] : waitingScene(b));
 /** How far you've come, in levels: 9.57 is level 9 and a bit more than half. */
 const way = () => (board.player ? board.player.level + board.player.xp / board.player.xp_full : 1); // nobody has signed in yet: level 1 is where everyone starts
 // In a quiet moment after the start: get the drawings, and remember where you were, so the page can show what you've won since.
 (window.requestIdleCallback ?? setTimeout)(function quiet() { load(); board ? (seen ??= way()) : setTimeout(quiet, 200); });
 
 const canvas = (cls) => el("canvas", { className: cls, aria: { hidden: "true" } });
-const gold = (w, h, plate, metal = 3, seed = 4, lift = 0, mixed = false) => { const c = canvas("foil"); if (dry) { dry.push(plate); return c; } foil(c, { plate, w, h, seed, metal, mixed }).lift = lift; return c; }; // `dry`: the page is only measured, so the plates are just written down
+/** Metal. `plate` may be a function that makes it. `dry`: the page is only measured, so the plates are just written down. `slow`: each comes in a frame of its own. */
+const gold = (w, h, plate, metal = 3, seed = 4, lift = 0, mixed = false) => {
+  const c = canvas("foil"), get = () => (typeof plate === "function" ? plate() : plate); if (dry) { dry.push(get()); return c; }
+  foil(c, { plate: slow ? new Promise((done) => slow.push(() => done(get()))) : get(), w, h, seed, metal, mixed }).lift = lift; return c;
+};
+const frame = () => new Promise((done) => requestAnimationFrame(done));
+/** One part after another, as long as it's still wanted: in one frame the drawing, in the next one its metal. A part says `false` if there's no metal to wait for, and `true` if there was nothing to do. */
+async function unroll(parts, wanted) { await frame(); for (const part of parts) { if (!wanted()) return false; const said = part(); if (said === true) continue; await frame(); if (said !== false) { wake(); await frame(); } } return true; }
+/** The card comes first, then the sheet, then the rest. */
+const inOrder = (paints, golds, show) => [...(golds.ahead ?? []), paints[0], golds[0], ...(golds.first ?? []), paints[1], ...(golds.dress ?? []), show, ...paints.slice(2), ...golds.slice(1)].filter(Boolean);
 const icon = (group, h) => { const { long, wide } = sign(group), w = long ? h * 0.46 : (h * wide) / 118, s = svg(w, h, "h-sign"); s.append(drawSign(group, `translate(${w / 2} ${h / 2}) scale(${long ? h / 186 : h / 140})`, long ? 2.1 : 1.7)); return s; };
 const still = () => { turning?.(); rising?.(); turning = rising = null; };
 
@@ -38,22 +50,42 @@ function sizes(W, k, above) {
 }
 /** In quiet moments: the gold of your card, back and front, and of the three creatures. */
 export function prepare(soon, { W, k }) {
-  const { narrow, room, tall, w, h, sheetW } = sizes(W, k, document.querySelector("#main").offsetTop), p = board.player, f = board.finished, b = tall ? (w - 28) / 3 / 82 : sheetScale(sheetW) * (board.skills.length > 6 || (room < 560 && !narrow) || sheetW < 560 ? 0.84 : 1);
-  const look = lookOf(board); soon(() => prepareMetal(backdrop(look).plate(w, h, p.level))); if (!plain(look, "card")) soon(() => load().then(() => { const { plate, w: W, h: H } = bust(wearable(look), w, h); if (plate) soon(() => { prepareMetal(plate); roomFor(W, H); }); })); // the hero in front is larger than the card, so the shared drawing grows now and not when the page opens [f.easy, f.medium, f.hard].forEach((n, i) => soon(() => prepareMetal(creature(i + 1, n, b).plate()))); soon(() => prepareMetal(heroPlate(w, h, board, p.xp / p.xp_full).plate));
+  const size = sizes(W, k, document.querySelector("#main").offsetTop), { narrow, room, tall, w, h, sheetW } = size, p = board.player, f = board.finished, b = tall ? (w - 28) / 3 / 82 : sheetScale(sheetW) * (board.skills.length > 6 || (room < 560 && !narrow) || sheetW < 560 ? 0.84 : 1);
+  // The hero in front is larger than the card, so the shared drawing grows now (`roomFor`) and not when the page opens.
+  const look = lookOf(board); const picture = backdrop(look); for (const part of picture.ahead?.(w, h) ?? []) soon(() => void part()); soon(() => prepareMetal(picture.plate(w, h, p.level)));
+  if (!plain(look, "card")) soon(() => load().then(() => { for (const part of bustSteps(wearable(look), w, h)) soon(() => void part()); soon(() => { const { plate, w: W, h: H } = bust(wearable(look), w, h); if (plate) soon(() => { prepareMetal(plate); roomFor(W, H); }); }); }));
+  [f.easy, f.medium, f.hard].forEach((n, i) => soon(() => prepareMetal(creature(i + 1, n, b).plate()))); soon(() => prepareMetal(heroPlate(w, h, board, p.xp / p.xp_full).plate));
   // The sheet is laid out once where nobody sees it, because how large the hero stands on it depends on all the words around.
   soon(() => load().then(() => soon(() => {
-    const was = paints, stage = el("main", { className: "hero", css: { width: px(W) } }), box = el("div", { className: "rehearsal" }, stage); let plates = [], dress = null; paints = []; dry = [];
-    try { rehearse(() => { const desk = paper(sheetW, narrow || tall ? 0 : h, tall, room < 560 && !narrow); stage.append(el("div", { className: `h-page${narrow ? " narrow" : tall ? " tall" : ""}` }, tall ? el("div", { className: "h-side", css: { width: px(w) } }, el("div", { css: { width: px(w), height: px(h), flex: "none" } }), beasts((w - 28) / 3 / 82, false, "h-won")) : el("div", { css: { width: px(w), flex: "none" } }), desk.node)); document.body.append(box); desk.measure(); dress = desk.dress(); }); } finally { box.remove(); paints = was; plates = dry; dry = null; }
+    const was = paints, stage = el("main", { className: "hero", css: { width: px(W) } }), box = el("div", { className: "rehearsal" }, stage); let plates = [], dress = null; paints = []; dry = []; document.body.append(box);
+    try { rehearse(() => { dress = lay(stage, size, false).desk.dress(); }); } finally { box.remove(); paints = was; plates = dry; dry = null; }
     for (const plate of plates) soon(() => prepareMetal(plate)); for (const make of dress ?? []) soon(() => { const made = make(); if (made?.plate) soon(() => { prepareMetal(made.plate); roomFor(made.ink.width / Math.min(2, devicePixelRatio || 1), made.ink.height / Math.min(2, devicePixelRatio || 1)); }); });
+    soon(() => soon(() => paintAhead(W, size))); // after all of these
   })));
+}
+/** Puts the card and the sheet on the page. `card: false` only keeps the card's place free. */
+function lay(main, { narrow, room, tall, w, h, sheetW }, real = true) {
+  const card = real ? portrait(w, h) : { node: el("div", { css: { width: px(w), height: px(h), flex: "none" } }) }, desk = paper(sheetW, narrow || tall ? 0 : h, tall, room < 560 && !narrow);
+  main.replaceChildren(el("div", { className: `h-page${narrow ? " narrow" : tall ? " tall" : ""}` }, tall ? el("div", { className: "h-side", css: { width: px(w) } }, card.node, beasts((w - 28) / 3 / 82, false, "h-won")) : card.node, desk.node));
+  desk.measure(); return { card, desk };
+}
+/** The first time it draws a new sort of shape or light, the graphics card needs up to a tenth of a second. So the page is painted once for real in a quiet moment, too faint to see, one part in every frame. */
+async function paintAhead(W, size) {
+  if (painted || here || noCard()) return;
+  const was = paints, stage = el("main", { className: "hero", css: { width: px(W), top: px(document.querySelector("#main").offsetTop - scrollY) } }), box = el("div", { className: "rehearsal faint", inert: true, data: { decor: "" }, aria: { hidden: "true" } }, stage); let parts = [];
+  document.body.append(box); paints = []; slow = []; faint = true;
+  try {
+    try { rehearse(() => { const { desk } = lay(stage, size); parts = inOrder(paints, slow, () => desk.show(way())); }); } finally { faint = false; slow = null; paints = was; }
+    for (const e of box.querySelectorAll("[data-do], [id]")) { delete e.dataset.do; e.removeAttribute("id"); }
+    if (await unroll([...parts, () => {}], () => !here)) { painted = true; performance.mark("hero-ready"); }
+  } finally { box.remove(); }
 }
 export function draw(main) {
   still(); if (playing) return; paints = []; if (drawRoom(main)) return; entering = !here; here = true;
-  const W = main.clientWidth || innerWidth, from = seen ?? way(), to = way(), { narrow, room, tall, w, h, sheetW } = sizes(W, ui.k, main.offsetTop);
-  const card = portrait(w, h), desk = paper(sheetW, narrow || tall ? 0 : h, tall, room < 560 && !narrow);
-  main.replaceChildren(el("div", { className: `h-page${narrow ? " narrow" : tall ? " tall" : ""}` }, tall ? el("div", { className: "h-side", css: { width: px(w) } }, card.node, beasts((w - 28) / 3 / 82, false, "h-won")) : card.node, desk.node));
-  desk.measure();
-  const climb = motion.on && to > from, paint = () => { for (const p of paints) p(); desk.show(climb ? from : to); wake(); };
+  // Opened before it was painted ahead: then it builds up in a few frames, and nothing stands still.
+  const from = seen ?? way(), to = way(), golds = (slow = painted ? null : []); let made; try { made = lay(main, sizes(main.clientWidth || innerWidth, ui.k, main.offsetTop)); } finally { slow = null; }
+  const { card, desk } = made, climb = motion.on && to > from, mine = paints, show = () => desk.show(climb ? from : to);
+  const paint = () => { if (!golds || painted) { for (const p of mine) p(); show(); return wake(); } unroll(inOrder(mine, golds, show), () => card.node.isConnected).then((all) => { if (all && loaded()) painted = true; }); };
   seen = to; paint();
   if (!climb) { if (!loaded()) load().then(() => card.node.isConnected && paint()); return; }
   if (waiting(board)) { if (!loaded()) load().then(() => card.node.isConnected && paint()); desk.show(to); return; } // the card waits face down, and the rest waits with it
@@ -70,7 +102,7 @@ export function leave() { still(); paints = []; here = false; }
 // ---------- Your card ----------
 /** The hero in front of the picture. It's larger than the card, because hats and feathers reach over the edge. */
 function heroLayer(look, w, h) {
-  const box = el("span", { className: "h-figure", aria: { hidden: "true" } });
+  const box = el("span", { className: "h-figure", aria: { hidden: "true" } }); if (slow && loaded() && !plain(look, "card")) slow.first = bustSteps(look, w, h);
   paints.push(() => {
     if (!loaded() || box.childElementCount) return;
     if (plain(look, "card")) { const c = canvas("h-layer"); figure(fit(c, w, h), w, h); return box.append(c); }
@@ -81,11 +113,11 @@ function heroLayer(look, w, h) {
   return box;
 }
 function portrait(w, h) {
-  const p = board.player, role = Q.role(board.skills), s = shape(w, h), look = wearable(lookOf(board)), scene = waiting(board), title = titleOf(board)?.name, the = `The ${role.name}`, says = title ?? the, picture = backdrop(look), a = canvas("h-layer"), b = canvas("h-layer");
-  paints.push(() => { picture.under(fit(a, w, h), w, h); picture.over(fit(b, w, h), w, h, p.level); });
+  const p = board.player, role = Q.role(board.skills), s = shape(w, h), look = wearable(lookOf(board)), scene = waiting(board), title = titleOf(board)?.name, the = `The ${role.name}`, says = title ?? the, picture = backdrop(look), a = canvas("h-layer"), b = canvas("h-layer"); if (slow) slow.ahead = picture.ahead?.(w, h);
+  paints.push(() => { picture.under(fit(a, w, h), w, h); picture.over(fit(b, w, h), w, h, p.level, true); });
   // A long name gets smaller letters, and a longer one two lines. 0.82 is about how wide one capital is.
   const words = (y, tall, text = says) => { const lines = text.length > 16 ? halves(text) : [text], most = Math.max(...lines.map((l) => l.length)), size = Math.min(w * (lines.length > 1 ? 0.062 : 0.083), (w * 0.8) / (most * 0.82)); return el("span", { className: "h-title", css: { top: px(y), height: px(tall), fontSize: px(size) } }, ...lines.map((textContent) => el("span", { textContent }))); };
-  const front = el("span", { className: "h-face front" }, el("span", { className: "stock" }), a, gold(w, h, picture.plate(w, h, p.level), 3, 9, 0.06, !!picture.mixed), b, heroLayer(look, w, h), el("span", { className: "h-numeral", css: { top: px(s.numeral[0]), height: px(s.numeral[1] - s.numeral[0]), fontSize: px(w * 0.078) } }), words(s.title[0], s.title[1] - s.title[0]));
+  const front = el("span", { className: "h-face front" }, el("span", { className: "stock" }), a, gold(w, h, () => picture.plate(w, h, p.level), 3, 9, 0.06, !!picture.mixed), b, ...(picture.slit ? [slit(picture.slit(w, h))] : []), ...(picture.specks ? [specks(w, h, picture.specks)] : []), heroLayer(look, w, h), el("span", { className: "h-numeral", css: { top: px(s.numeral[0]), height: px(s.numeral[1] - s.numeral[0]), fontSize: px(w * 0.078) } }), words(s.title[0], s.title[1] - s.title[0]));
   const geo = heroPlate(w, h, board, p.xp / p.xp_full), ink = svg(w, h, "ink"), many = roman(p.level).length;
   for (const g of geo.signs) ink.append(drawSign(g.group, `translate(${g.x} ${g.y}) scale(${g.s})`, 1.5));
   const back = el("span", { className: "h-face back" }, gold(w, h, geo.plate, 3, 9, 0.12), ink, el("span", { className: "h-numeral", css: { top: px(geo.cy - w * 0.1), height: px(w * 0.2), fontSize: px(w * Math.min(0.12, 0.27 / many)) } }), words(geo.title, h - geo.title - w * 0.035, scene ? "Turn your card over" : says));
@@ -181,7 +213,7 @@ function strokeTo(c, w, part) {
 /** The ranks are the lines of a height chart. The red arrow is how far you've come. `above` is how much free room there is over the chart. */
 function heights(chart, right, w, k, look, above) {
   const h = chart.clientHeight, R = chartAt(board.player.level), n = R.length - 1, top = 15, floor = h - 12, left = 32 * k, line = (i) => floor - ((floor - top) * i) / n, until = (i) => (i ? right : w);
-  const plate = sheet(`ranks|${w}|${h}|${right}|${n}`, w, h, (g) => R.forEach((_, i) => { const l = new Path2D(); l.moveTo(left, line(i)); l.lineTo(until(i), line(i)); raised(g, l, 2.2); }));
+  const plate = () => sheet(`ranks|${w}|${h}|${right}|${n}`, w, h, (g) => R.forEach((_, i) => { const l = new Path2D(); l.moveTo(left, line(i)); l.lineTo(until(i), line(i)); raised(g, l, 2.2); }));
   const c = canvas("h-layer"), old = plain(look, "sheet"); chart.prepend(gold(w, h, plate, 3, 2, 0), c);
   const stand = Math.min((right - left) / 2.14, h * 0.62), middle = (left + right) / 2, hero = el("span", { className: "h-hero", aria: { hidden: "true" } }); if (!old) c.after(hero);
   const how = { left, right, floor: floor + 4, above }, show = (at) => {
@@ -192,20 +224,22 @@ function heights(chart, right, w, k, look, above) {
     if (old) { place(g, "front", { x: middle - stand * 1.01, y: 2, w: stand, h: floor + 2 }); place(g, "back", { x: middle + stand * 0.01, y: 2, w: stand, h: floor + 2 }); }
     else if (loaded() && !hero.childElementCount) dressed(hero, look, how);
   };
-  return Object.assign(show, { dress: old ? [] : [() => stands(look, how), () => void loose(look, "front", measures(look, how).size)] });
+  if (slow && !old && loaded()) slow.dress = standParts(look, how);
+  return Object.assign(show, { dress: old ? [] : [...(dry ? standParts(look, how) : []).map((part) => () => void part()), () => stands(look, how), () => void loose(look, "front", measures(look, how).size)] });
 }
 /** The hero in new clothes, front and back, as paper with real metal in it. */
+const standParts = (look, how) => { const { W, H, size, pad } = measures(look, how); return standingSteps(look, W, H, { k: size, x: pad, y: H - 14 - 900 * size, live: true }); };
 const stands = (look, how) => { const { W, H, size, pad } = measures(look, how); return standing(look, W, H, { k: size, x: pad, y: H - 14 - 900 * size, live: true }); };
 /** How large the two figures can be between the letters and the edge, and the canvas they need. */
 function measures(look, { left, right, floor, above }) {
-  const u = tallest(look), out = reach(look), up = above ? 15 : 12, size = Math.min((right - left) / (1016 - 46 + Math.max(46, out)), (floor + up) / (900 + u)), pad = Math.ceil(150 * size), wide = (475 * 2 + GAP) * size, middle = Math.max((left + right) / 2, left + 8 + out * size + wide / 2);
+  const u = tallest(look), out = reach(look), more = beyond(look), up = above ? 15 : 12, space = gap(look), size = Math.min((right - left) / (1016 - 46 - GAP + space + Math.max(46, out) + more), (floor + up) / (900 + u)), pad = Math.ceil(Math.max(150, out + 12) * size), wide = (475 * 2 + space) * size, middle = Math.min(Math.max((left + right) / 2, left + 8 + out * size + wide / 2), more ? right - more * size - wide / 2 : Infinity);
   return { size, pad, wide, middle, W: Math.ceil(wide + 2 * pad), H: Math.ceil((900 + u) * size + 24) };
 }
 function dressed(hero, look, how) {
   const { W, H, size, pad, wide, middle } = measures(look, how), { ink, plate } = stands(look, how), { floor } = how, top = canvas("h-layer"); fit(top, W, H).drawImage(ink, 0, 0, W, H);
   Object.assign(hero.style, { left: px(middle - wide / 2 - pad), top: px(floor + 14 - H), width: px(W), height: px(H) });
   const metal = plate && gold(W, H, plate, 1, 6, 0.1, true); hero.append(...[metal, top].filter(Boolean));
-  const X = (x) => pad + x * size, Y = (y) => H - 14 - (900 - y) * size, eyes = eyesOf(look, "front"); let swims = null;
+  const X = (x) => pad + x * size, Y = (y) => H - 14 - (900 - y) * size, eyes = eyesOf(look, "front"); let swims = null; if (metal && ripples(look)) wave(hero, metal.foil, Y(300));
   for (const m of loose(look, "front", size)) {
     const c = m.canvas, left = X(m.x + m.left), top = Y(m.y + m.top), e = el("span", { className: "h-loose", css: { left: px(left), top: px(top), width: c.style.width, height: c.style.height, transformOrigin: `${-m.left * size}px ${-m.top * size}px` } }, c); hero.append(e);
     if (m.sort === "swim") swims = { e, left, top }; if (!motion.on || !entering) continue;
@@ -229,6 +263,6 @@ function creature(d, n, k) { const w = Math.round(82 * k), h = Math.round(114 * 
 function beast(d, name, n, k, slim) {
   const { w, h, plate } = creature(d, n, k), top = canvas("h-layer");
   paints.push(() => place(fit(top, w, h), n ? BEAST[d] : `${BEAST[d]}-line`, { x: w * 0.1, y: h * 0.14, w: w * 0.8, h: h * 0.72 }));
-  const card = el("span", { className: "h-beast", css: { width: px(w), height: px(h) } }, el("span", { className: "stock" }), gold(w, h, plate(), d, d * 3, 0.08), top);
+  const card = el("span", { className: "h-beast", css: { width: px(w), height: px(h) } }, el("span", { className: "stock" }), gold(w, h, plate, d, d * 3, 0.08), top);
   return el("li", {}, card, el("span", {}, n ? el("b", { textContent: n }) : null, el("span", { className: "h-size", textContent: name }), el("small", { textContent: !n ? "none yet" : slim ? METAL[d] : `${METAL[d]} card${n === 1 ? "" : "s"}` })));
 }

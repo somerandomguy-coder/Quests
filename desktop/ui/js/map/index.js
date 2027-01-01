@@ -19,9 +19,12 @@ let frame = null, home = null, row = null, shownRoad = null, fresh = [], items =
 
 // ---------- Getting the map ready ----------
 
-moving(() => !!page && !!table && (table.tweens.length > 0 || !!table.work));
+let calm = 0; // until then the other pages don't get ready, because that can hold up the whole window for a moment
+moving(() => !!page && (performance.now() < calm || (!!table && (table.tweens.length > 0 || !!table.work))));
 let hurry = null;
-const idle = () => new Promise((r) => { if (rushed) return void setTimeout(r, 0); hurry = r; quietly(() => { r(); return Promise.resolve(); }); });
+/** Between two steps. In a hurry the steps go on until 7 ms are used up, and then the page gets its turn. */
+let since = 0;
+const idle = () => new Promise((r) => { if (!rushed) { hurry = r; quietly(() => { r(); return Promise.resolve(); }); } else if (performance.now() - since < 7) r(); else setTimeout(() => { since = performance.now(); r(); }, 0); });
 /** Makes the map once. Until it's opened this only happens in quiet moments, and when it's opened first, it hurries. */
 function start() {
   return (opening ??= (async () => {
@@ -30,6 +33,8 @@ function start() {
     const t = new Table(canvas);
     canvas.addEventListener("webglcontextlost", () => { broken = true; table = null; sheet.remove(); if (view() === "roadmap") draw(page); });
     await t.stage.ready(idle);
+    const { wide, tall } = page ? frame : shape(innerWidth, Math.max(320, innerHeight - document.querySelector("#main").offsetTop));
+    await t.begin(board, wide, tall, idle);
     table = t;
   })().catch((e) => { console.warn(e); broken = true; }));
 }
@@ -39,8 +44,7 @@ export async function prepare(soon, { W }) {
   if (asked || page || noCard()) return; asked = true;
   await idle(); await start();
   if (!table || page) return;
-  const H = Math.max(320, innerHeight - document.querySelector("#main").offsetTop), { wide, tall } = shape(W, H);
-  await table.begin(board, wide, tall, idle);
+  const H = Math.max(320, innerHeight - document.querySelector("#main").offsetTop);
   while (!page && !table.stage.paintSome(4)) await idle();
   await idle(); if (!page) table.rehearse(W, H);
 }
@@ -69,6 +73,7 @@ export function sample(quest, W) {
 }
 
 export function draw(main) {
+  if (!page) calm = performance.now() + 2000;
   page = main;
   const list = roads();
   listen();

@@ -6,19 +6,24 @@
 //   portrait(look, w, h)           the whole front of the big card. { hero: true }: only the hero, in the same place, with nothing behind
 //   DRAWN                          the ids that exist. wearable(look) changes the others to the newest one that does
 // `look` is what wornAt() gives: { slot: piece or null }. Ink is there at once, metal as soon as the metal is ready (`.ready` is a promise).
-// To add a piece: an entry with its id in gear-a.js (levels 2 to 9) or gear-b.js (10 and up), one function for each view (front, back, face) and layer (see `dress`
-// for the order), and for a card picture an entry in CARDS in portrait.js. Then it's in DRAWN by itself. Look at it with SPOILERS-do-not-open/tools/try.mjs, and at the whole
-// page with seen.mjs. tools/mix-hero/same.mjs says if level 1 is still the same. Levels 1 to 20 are done. Level 21 and everything after it isn't drawn yet.
+// To add a piece: an entry with its id in one of the gear files, one function for each view (front, back, face) and layer (see `dress`
+// for the order), and for a card picture an entry in sights.js. Then it's in DRAWN by itself. Look at it with SPOILERS-do-not-open/tools/try.mjs, and at the whole
+// page with seen.mjs. tools/mix-hero/same.mjs says if level 1 is still the same. What has no entry yet isn't shown anywhere, and the hero keeps the piece before it.
 // For metal that answers the lamp: canvas.parts = { ink, plate }, where plate is for foil(c, { plate, w, h, metal: 1, mixed: true }), and ink lies on top.
 import { GEAR, SLOTS } from "../legend/data.js";
 import { INK, CREAM, load, loaded, picture } from "./ink.js";
-import { Desk, P, poly, wedge, join } from "./brush.js";
+import { Desk, P, poly, wedge, join, through } from "./brush.js";
 import { press } from "../foil.js";
 import { A, EYES } from "./gear-a.js";
 import { B } from "./gear-b.js";
+import { C } from "./gear-c.js";
+import { D } from "./gear-d.js";
+import { E } from "./gear-e.js";
 import { shape, CARDS } from "./portrait.js";
+import { SIGHTS } from "./sights.js";
 
-const DRAW = { ...A, ...B }, FIRST = Object.fromEntries(GEAR.filter((g) => g.level === 1).map((g) => [g.slot, g.id]));
+Object.assign(CARDS, SIGHTS);
+const DRAW = { ...A, ...B, ...C, ...D, ...E }, FIRST = Object.fromEntries(GEAR.filter((g) => g.level === 1).map((g) => [g.slot, g.id]));
 export const DRAWN = new Set([...Object.values(FIRST), ...Object.keys(DRAW), ...Object.keys(CARDS)]);
 export const ready = load;
 const levelOf = new Map(GEAR.map((g) => [g.id, g.level]));
@@ -36,7 +41,11 @@ export const plain = (look, where) => SEEN[where].every((s) => (look[s]?.id ?? u
 export const tallest = (look) => Math.max(0, DRAW[look.head?.id]?.above ?? 12, DRAW[look.pen?.id]?.above ?? 0);
 
 /** How far the companion stands out on the left, in the same units. */
-export const reach = (look) => DRAW[look.companion?.id]?.reach ?? 0;
+export const reach = (look) => (DRAW[look.companion?.id]?.reach ?? 0) + (look.companion ? aside(look) : 0);
+/** How far something stands out on the right of the back figure. */
+export const beyond = (look) => Math.max(0, ...Object.values(look).map((g) => DRAW[g?.id]?.beyond ?? 0));
+/** A wide cloak needs the companion's place, so it stands this much further to the left on the sheet. */
+const aside = (look) => DRAW[look.cloak?.id]?.aside ?? 0;
 
 // ---------- The old drawings, in parts ----------
 const SCARF = {
@@ -59,7 +68,7 @@ const cache = new Map();
 /** One view of the hero on a desk, layer by layer. */
 function dress(d, view, look, live = false) {
   const id = (s) => look[s]?.id, worn = SLOTS.map((s) => look[s]).filter(Boolean), old = picture(`${view}-cut`), tint = DRAW[id("scarf")]?.tint;
-  const on = (layer) => { for (const g of worn) DRAW[g.id]?.[view]?.[layer]?.(d, look, live); };
+  const on = (layer) => { for (const g of worn) { const draw = DRAW[g.id]?.[view]?.[layer]; if (draw) d.at(view === "front" && g.slot === "companion" ? -aside(look) : 0, 0, 0, 1, () => draw(d, look, live)); } };
   const top = () => { d.old(old, TOP[view]); if (tint) d.old(tinted(view, tint), SCARF[view]); if (id("head") !== FIRST.head && VISOR[view]) { if (view === "back") d.erase(VISOR.back); else d.erase(VISOR[view]).ink(HOOD[view]); } };
   on("light0"); on("light"); on("behind");
   const board = id("back") === FIRST.back; d.old(old, board || view !== "face" ? null : NO_BOARD); if (tint && view === "face") d.old(tinted(view, tint), SCARF.face);
@@ -91,14 +100,20 @@ const key = (look) => SLOTS.map((s) => look[s]?.id ?? "-").join();
 // ---------- On the sheet ----------
 /** Room around the two drawings, in their own units: left, top, right, below. */
 export const PAD = { left: 108, top: 190, right: 84, below: 14 }, GAP = 9.5;
-export const standing = (look, w, h, o = {}) => keep(`standing|${key(look)}|${w}|${h}|${o.front ?? ""}|${o.back ?? ""}|${o.k ?? ""}|${o.x ?? ""}|${o.y ?? ""}|${o.live ?? ""}`, () => stand(look, w, h, o));
-function stand(look, w, h, { front = false, back = false, k, x, y, live = false } = {}) {
-  const only = front !== back, wide = only ? 475 : 475 * 2 + GAP; look = wearable(look);
-  k ??= Math.min(w / (wide + PAD.left + PAD.right), h / (900 + PAD.top + PAD.below)); x ??= (w - wide * k) / 2; y ??= h - (900 + PAD.below) * k;
+/** The space between front and back. Wide clothes ask for more of it. */
+export const gap = (look) => GAP + Math.max(0, ...Object.values(look).map((g) => DRAW[g?.id]?.room ?? 0));
+const nameOf = (look, w, h, o) => `standing|${key(look)}|${w}|${h}|${o.front ?? ""}|${o.back ?? ""}|${o.k ?? ""}|${o.x ?? ""}|${o.y ?? ""}|${o.live ?? ""}`;
+export const standing = (look, w, h, o = {}) => keep(nameOf(look, w, h, o), () => through(stand(look, w, h, o)));
+/** The same in parts, one for each frame. */
+export const standingSteps = (look, w, h, o = {}) => inSteps(nameOf(look, w, h, o), () => stand(look, w, h, o), 8);
+function* stand(look, w, h, { front = false, back = false, k, x, y, live = false } = {}) {
+  const only = front !== back, space = gap(wearable(look)), wide = only ? 475 : 475 * 2 + space; look = wearable(look);
+  const right = PAD.right + (only && front ? space - GAP : 0), left = front || !only ? Math.max(PAD.left, reach(look) + 10) : PAD.left;
+  k ??= Math.min(w / (wide + left + right), h / (900 + PAD.top + PAD.below)); x ??= (w - (wide + left + right) * k) / 2 + left * k; y ??= h - (900 + PAD.below) * k;
   const d = new Desk(w, h, k, x, y);
-  if (!only || front) dress(d, "front", look, live);
-  if (!only || back) d.at(only ? 0 : 475 + GAP, 900 - 862 * 1.0106, 0, 1.0106, () => dress(d, "back", look));
-  return d.done(6);
+  if (!only || front) { dress(d, "front", look, live); yield; }
+  if (!only || back) d.at(only ? 0 : 475 + space, 900 - 862 * 1.0106, 0, 1.0106, () => dress(d, "back", look));
+  yield; return yield* d.finish(6);
 }
 /** What can move on its own, drawn apart: { slot, sort, x, y, ink, ...} with x and y as the point it hangs or swims from, and the eyes of the companion. All of it in units of the drawing. Ask `standing` for the rest with `live`. */
 export function loose(look, view, k) {
@@ -106,7 +121,7 @@ export function loose(look, view, k) {
   for (const slot of ["pen", "companion"]) {
     const m = DRAW[look[slot]?.id]?.loose?.[view]; if (!m) continue;
     const [l, t, r, b] = m.box, w = Math.ceil((r - l) * k), h = Math.ceil((b - t) * k), c = keep(`loose|${look[slot].id}|${view}|${k.toFixed(4)}`, () => { const d = new Desk(w, h, k, -l * k, -t * k); d.at(0, 0, m.turn ?? 0, m.size ?? 1, () => m.draw(d)); return d.done(m.size ? 0 : 6); });
-    out.push({ ...m, canvas: bake(c), left: l, top: t });
+    out.push({ ...m, x: m.x - (slot === "companion" && view === "front" ? aside(look) : 0), canvas: bake(c), left: l, top: t });
   }
   return out;
 }
@@ -114,7 +129,7 @@ export function loose(look, view, k) {
 export function eyesOf(look, view) {
   const all = DRAW[wearable(look).companion?.id]?.eyes?.[view]; if (!all) return null;
   const m = all.reduce((t, [x, y, turn, size]) => t.translate(x, y).rotate(turn).scale(size), new DOMMatrix()), size = all.reduce((s, a) => s * a[3], 1);
-  return EYES.map(([x, y, r]) => { const p = m.transformPoint(new DOMPoint(x, y)); return { x: p.x, y: p.y, r: r * size }; });
+  return EYES.map(([x, y, r]) => { const p = m.transformPoint(new DOMPoint(x, y)); return { x: p.x - (view === "front" ? aside(look) : 0), y: p.y, r: r * size }; });
 }
 /** How the companion looks when nobody moves the pointer. */
 export const GAZE = { front: [0, 0], face: [0.9, -0.75] };
@@ -125,16 +140,24 @@ export const figure = (look, w, h, opt = {}) => bake(standing(look, w, h, opt));
 /** The hero reaches over the edge of the card by this much of its width, on every side. */
 export const OVER = 0.16;
 /** The hero on a card of w by h, on a canvas that's larger by `margin` on every side. */
-export const bust = (look, w, h) => keep(`bust|${key(look)}|${w}|${h}`, () => drawBust(look, w, h));
-function drawBust(look, w, h) {
+export const bust = (look, w, h) => keep(`bust|${key(look)}|${w}|${h}`, () => through(drawBust(look, w, h)));
+/** The same, but in parts: a list of functions, one for each frame. After the last one, `bust` has it at once. */
+export const bustSteps = (look, w, h) => inSteps(`bust|${key(look)}|${w}|${h}`, () => drawBust(look, w, h), 7);
+function inSteps(name, make, n) {
+  if (made.has(name)) return [];
+  const steps = make(); let over = false; return Array.from({ length: n }, () => () => { if (over || made.has(name)) return true; const s = steps.next(); if ((over = s.done)) keep(name, () => s.value); return over; });
+}
+function* drawBust(look, w, h) {
   look = wearable(look); const s = shape(w, h), m = Math.ceil(w * OVER), k = (w * 0.96) / 1000, d = new Desk(w + 2 * m, Math.ceil(m + s.foot + Math.max(2, w * 0.0058)), k, m + s.cx - w * 0.48, m + s.foot - 879 * k);
-  dress(d, "face", look); const r = d.done(6), cut = m + s.foot; // the picture's lower edge cuts the hero off
+  dress(d, "face", look); yield; const r = yield* d.finish(6), cut = m + s.foot; // the picture's lower edge cuts the hero off
   const g = r.ink.getContext("2d"), q = r.ink.width / r.w; g.setTransform(q, 0, 0, q, 0, 0); g.globalCompositeOperation = "source-over"; g.clearRect(0, cut, r.w, r.h - cut); g.fillStyle = INK; g.fillRect(m + s.x, cut - 1, s.pw, Math.max(2, w * 0.0058));
   if (r.plate) { const p = r.plate.getContext("2d"); p.globalCompositeOperation = "source-over"; p.fillStyle = "#000"; p.fillRect(0, cut * 2, r.plate.width, r.plate.height); }
   return { ...r, margin: m, k, x: m + s.cx - w * 0.48, y: m + s.foot - 879 * k };
 }
 /** The picture behind the hero, and the frame: what lies under the gold, the gold, and what lies over it. */
-export const backdrop = (look) => { look = wearable(look); return CARDS[look.card?.id] ?? CARDS.sun; };
+export const backdrop = (look) => { const g = wearable(look).card; return CARDS[g?.later && g.name === g.later.name ? `${g.id}-later` : g?.id] ?? CARDS[g?.id] ?? CARDS.sun; };
+/** Does the cloak answer when the pointer crosses it? */
+export const ripples = (look) => !!DRAW[look.cloak?.id]?.ripples;
 export function portrait(look, w, h, { hero = false, level = 1, numeral = "", title = "" } = {}) {
   const b = bust(look, w, h), c = document.createElement("canvas"), q = b.ink.width / b.w, m = b.margin;
   c.width = Math.round(w * q); c.height = Math.round(h * q); c.style.width = `${w}px`; c.style.height = `${h}px`; c.parts = b;
@@ -151,21 +174,22 @@ export function portrait(look, w, h, { hero = false, level = 1, numeral = "", ti
 }
 
 // ---------- One piece ----------
-/** Where each slot's things are, so that one piece can fill a small card: view, left, top, right, lower edge. Some need a part of the old drawing under them. */
+/** Where each slot's things are, so that one piece can fill a small card: view, left, top, right, lower edge. A piece can have its own `frame`. Some need a part of the old drawing under them. */
 const BOOTS = "M124 612 L196 612 L205 770 L210 900 L50 900 L50 770 L124 740Z M258 612 L345 612 L415 800 L415 900 L258 900Z", SHOES = "M50 738 L415 738 L415 900 L50 900Z", CLOAK = "M96 262 L376 262 L400 300 L440 420 L475 632 L455 622 L389 603 L354 633 L329 603 L293 592 L263 595 L228 625 L200 586 L164 553 L131 556 L107 581 L76 540 L66 512 L8 520 L-10 470Z", SHAFT = poly(398, -5, 470, -5, 470, 130, 455, 190, 446, 372, 412, 372, 412, 190, 400, 130);
 const cloakBack = (d, old) => d.clip(CLOAK, () => d.old(old)).over("M58 262 L150 262 L150 452 L64 452Z").ink("M122 262 L340 262 L312 528 L122 528Z").ink(join(wedge(176, 330, 158, 420, 166, 540, 7), wedge(262, 320, 278, 420, 264, 540, 7)), CREAM);
 const FRAME = { head: ["front", -14, 6, 478, 262], scarf: ["back", 50, 205, 400, 460], cloak: ["back", -16, 250, 486, 680], body: ["front", 40, 312, 420, 606], limbs: ["front", 44, 730, 420, 896], pen: ["front", 372, -34, 548, 380], back: ["back", 60, 228, 380, 546], companion: ["front", -56, 774, 66, 896], light: ["front", 400, 130, 606, 372] };
 const FRAMES = { hood: ["front", 84, 36, 380, 262], coat: ["front", 110, 320, 356, 612], board: ["back", 110, 270, 330, 540], scarf: ["back", 50, 205, 400, 460], "bronze-greaves": ["front", 44, 600, 420, 896], "drum-shield": ["back", 44, 222, 408, 586], "blot-fish": ["front", -100, 650, 74, 776], "plumed-helmet": ["front", 14, -222, 380, 264], "courier-hat": ["front", -18, 20, 482, 200], "sunrise-helmet": ["front", 44, 14, 420, 190] };
+/** A piece that has changed by now has `-later` after its id. */
 export function piece(id, w, h) {
-  const g = GEAR.find((x) => x.id === id), slot = g.slot; if (slot === "card") return emptyCard(id, w, h);
+  const g = GEAR.find((x) => x.id === id.replace(/-later$/, "")), slot = g.slot; if (slot === "card") return emptyCard(id, w, h);
   return bake(keep(`piece|${id}|${w}|${h}`, () => {
-    const [view, l, t, r, b] = FRAMES[id] ?? FRAME[slot], k = Math.min((w - 4) / (r - l), (h - 4) / (b - t)), d = new Desk(w, h, k, (w - (r - l) * k) / 2 - l * k, (h - (b - t) * k) / 2 - t * k);
+    const [view, l, t, r, b] = FRAMES[id] ?? DRAW[id]?.frame ?? FRAME[slot], k = Math.min((w - 4) / (r - l), (h - 4) / (b - t)), d = new Desk(w, h, k, (w - (r - l) * k) / 2 - l * k, (h - (b - t) * k) / 2 - t * k);
     alone(d, view, { ...Object.fromEntries(SLOTS.map((s) => [s, null])), [slot]: g }, g); return d.done(6);
   }));
 }
 /** A small card with only its picture. */
 function emptyCard(id, w, h) {
-  const k = Math.min(w, h / 1.68), W = Math.round(k), H = Math.round(k * 1.68), c = document.createElement("canvas"), q = Math.min(2, devicePixelRatio || 1), card = CARDS[id] ?? CARDS.sun, big = 260, B = Math.round(big * 1.68);
+  const k = Math.min(w, h / 1.68), W = Math.round(k), H = Math.round(k * 1.68), c = document.createElement("canvas"), q = Math.min(2, devicePixelRatio || 1), card = CARDS[id] ?? CARDS[id.replace(/-later$/, "")] ?? CARDS.sun, big = 260, B = Math.round(big * 1.68);
   c.width = Math.round(w * q); c.height = Math.round(h * q); c.style.width = `${w}px`; c.style.height = `${h}px`; const g = c.getContext("2d"); g.scale(q, q); g.translate((w - W) / 2, (h - H) / 2); g.scale(W / big, H / B); g.imageSmoothingQuality = "high";
   c.ready = (async () => { const part = (paint) => { const t = document.createElement("canvas"); t.width = big * 2; t.height = B * 2; const x = t.getContext("2d"); x.scale(2, 2); const r = paint(x); g.drawImage(t, 0, 0, big, B); return r; }; const gold = document.createElement("canvas"); gold.width = big * 2; gold.height = B * 2; const y = gold.getContext("2d"); y.scale(2, 2); await press(y, { plate: card.plate(big, B, 0), w: big, h: B, metal: 3, mixed: !!card.mixed, seed: 9, lift: 0.1, at: [big * 0.35, B * 0.25] }); g.fillStyle = "#efe7d3"; g.beginPath(); g.roundRect(0, 0, big, B, 9); g.fill(); part((x) => card.under(x, big, B)); g.drawImage(gold, 0, 0, big, B); part((x) => card.over(x, big, B, 0)); })();
   return c;
@@ -173,10 +197,10 @@ function emptyCard(id, w, h) {
 /** The piece without the hero. Those from level 1 are cut out of the old drawings. */
 function alone(d, view, look, g) {
   const old = picture(`${view}-cut`), tint = DRAW[g.id]?.tint;
-  if (tint) return d.old(tinted(view, tint), SCARF[view]);
+  if (tint) { d.old(tinted(view, tint), SCARF[view]); return DRAW[g.id][view]?.scarf?.(d, look); }
   if (g.id === "hood") return d.old(old, "M84 40 L384 40 L384 176 L350 190 L347 222 L325 232 C305 247 275 260 240 261 C200 262 160 250 136 236 L117 226 L115 190 L84 176Z").ink("M118 178 L344 172 L346 224 C310 262 160 268 117 228Z").line("M146 186 C148 214 162 236 190 244 M318 182 C318 208 306 232 282 242", 3.5, CREAM);
   if (g.level === 1) return g.id === "cloak" ? cloakBack(d, old) : d.old(old, { scarf: SCARF.back, coat: CHEST, boots: SHOES, pen: PEN, board: "M134 284 L304 284 L304 524 L134 524Z" }[g.id]);
   if (g.slot === "limbs") d.old(old, g.id === "good-boots" ? SHOES : BOOTS); if (g.slot === "pen") d.old(old, SHAFT); if (g.slot === "cloak") cloakBack(d, old); if (g.slot === "light") DRAW["lantern-pen"].front.pen(d, look);
-  for (const layer of ["light", "behind", "legs", "body", "cloak", "shoulders", "back", "head", "pen", "near", "rim"]) DRAW[g.id][view]?.[layer]?.(d, look);
+  for (const layer of ["light", "behind", "legs", "body", "cloak", "shoulders", ...(g.slot === "cloak" ? ["strap"] : []), "back", "head", "pen", "near", "rim"]) DRAW[g.id][view]?.[layer]?.(d, look);
 }
 const CHEST = "M206 334 C186 366 166 410 152 462 L134 517 L130 560 L128 612 L342 612 L340 556 L339 517 L335 486 C331 440 314 390 277 334Z";

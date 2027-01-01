@@ -15,3 +15,4 @@
 /* In a very small window the line and the button share a row, so the face stays clear. */
 .scene .scene-words[data-at="over"]:not([hidden]) { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 20px; padding: 26px 12px 10px; box-sizing: border-box; }
 .scene .scene-words[data-at="over"] h2 { flex: 0 0 100%; } .scene .scene-words[data-at="over"] p, .scene .scene-words[data-at="over"] button { margin: 0; }
+.scene .scene-words[data-still]:not([data-at="over"]) { padding: 26px 30px 28px; margin-left: -30px; box-sizing: content-box; max-width: calc(100vw - 92px); background: #0a1410f0; border-radius: 4px; }

@@ -12,7 +12,7 @@ precision highp float;
 in vec2 uv; out vec4 result;
 uniform sampler2D plate;
 uniform vec2 size, texel, tilt, from;     // size in CSS pixels
-uniform vec3 lamp, eye;                   // in the card's own space, z is height above the table
+uniform vec3 lamp, eye, wave;                 // in the card's own space, z is height above the table
 uniform float power, reveal, seed, mode, detail, lift, kind0, mixed;
 float kind;                              // the metal at this spot: of the whole canvas, or of its blue channel
 float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
@@ -41,9 +41,25 @@ vec3 silver(vec2 slope, vec2 px, float deep){
   c = c/(1.+max(c-.80,0.)*.5);
   return mix(c, vec3(.11,.125,.155), deep*.72);
 }
+// Used on the hero page only. Dark and rough, and what lies deep in it answers the lamp. wave: a ring that runs over it, from x, y, this far out.
+vec3 fourth(vec2 slope, vec2 px, float deep){
+  vec2 q = px*.085+seed; vec2 rough = vec2(noise(q+vec2(.5,0.))-noise(q-vec2(.5,0.)), noise(q+vec2(0.,.5))-noise(q-vec2(0.,.5)))*.9 + (vec2(noise(px*.8+seed),noise(px*.8+seed+17.))-.5)*.22;
+  vec3 n = normalize(vec3(slope*1.25 + rough*.22 + tilt, 1.));
+  vec3 p = vec3(px,0.), r = reflect(-normalize(eye-p),n), l = normalize(lamp-p);
+  float d = max(dot(r,l),0.), h = -r.y+.35*r.x;
+  float room = .92 + .85*smoothstep(-.5,.7,h) + .55*smoothstep(.16,.0,abs(r.x-.27)) + lift*1.5;
+  vec3 c = vec3(.215,.202,.206)*(room + (pow(d,3.)*.80 + pow(d,12.)*1.0)*power) + vec3(.80,.86,.98)*pow(d,80.)*.30*power;
+  c = c/(1.+max(c-.40,0.)*1.2);
+  c *= .88+.24*noise(px*.07+seed*2.);
+  vec2 far = lamp.xy-px; float near = 1./(1.+dot(far,far)/15000.), out_ = length(px-wave.xy)-wave.z, ring = wave.z > 0. ? exp(-out_*out_/700.)*smoothstep(520.,60.,wave.z) : 0.;
+  vec4 wide = textureLod(plate, uv, 3.2); float halo = smoothstep(.49,.24,wide.g/max(wide.r,.01))*wide.r, heat = (.20 + 1.15*near)*power + ring*1.5;
+  c = mix(c, vec3(.085,.035,.022), deep*.85);
+  return c + vec3(1.,.36,.10)*(deep*.85 + halo*.20)*heat + vec3(1.,.74,.34)*deep*deep*max(heat-.62,0.)*.75;
+}
 vec3 metal(vec2 slope, vec2 px, float deep){
   if (kind < 1.5) return bronze(slope, px, deep);
   if (kind < 2.5) return silver(slope, px, deep);
+  if (kind > 3.5) return fourth(slope, px, deep);
   // Leaf is laid by hand: it lies a little uneven, and each small square of it differs from its neighbour.
   vec2 q = px*.016+seed; float e=.35;
   vec2 wave = vec2(noise(q+vec2(e,0))-noise(q-vec2(e,0)), noise(q+vec2(0,e))-noise(q-vec2(0,e)));
@@ -82,9 +98,9 @@ void main(){
     if (mode > .5 && mode < 3.5) { base = mix(vec3(.062,.058,.052), base, smoothstep(-.01,.03,edge)); }
     gold *= smoothstep(-.015,.02,edge);
   }
-  vec3 c = metal(slope, px, deep) + (kind < 1.5 ? vec3(1.,.42,.14)*.75 : kind < 2.5 ? vec3(.72,.88,1.)*1.05 : vec3(1.,.72,.34)*.9)*hot;
+  vec3 c = metal(slope, px, deep) + (kind < 1.5 ? vec3(1.,.42,.14)*.75 : kind < 2.5 ? vec3(.72,.88,1.)*1.05 : kind < 3.5 ? vec3(1.,.72,.34)*.9 : vec3(1.,.40,.12)*.9)*hot;
   float bole = smoothstep(.80,.93,noise(px*.16+seed*7.)*.62+noise(px*.55+seed)*.42); // red clay shows where leaf has worn
-  if (mode < .5 && kind > 2.5) c = mix(c, vec3(.42,.15,.08), bole*.55);
+  if (mode < .5 && kind > 2.5 && kind < 3.5) c = mix(c, vec3(.42,.15,.08), bole*.55);
   float a = max(gold, cover);
   result = vec4(mix(base, c, gold)*a, a);
 }`;
@@ -116,7 +132,7 @@ function finishStart() {
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 2, 0, 0, 2]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  U = Object.fromEntries(["size", "texel", "tilt", "from", "lamp", "eye", "power", "reveal", "seed", "mode", "detail", "lift", "kind0", "mixed"].map((n) => [n, gl.getUniformLocation(program, n)]));
+  U = Object.fromEntries(["size", "texel", "tilt", "from", "lamp", "eye", "power", "reveal", "seed", "mode", "detail", "lift", "kind0", "mixed", "wave"].map((n) => [n, gl.getUniformLocation(program, n)]));
   ready = true;
   if (motion.on) { lit = 0; run((ms) => { lit = Math.min(1, lit + ms / 420); all = true; return lit < 1; }); }
 }
@@ -145,7 +161,7 @@ function texture(plate) {
 }
 
 /** A PC without WebGL still gets flat metal: bronze, silver or gold. */
-const FLAT = [[168, 92, 50], [158, 169, 184], [201, 154, 68]], STREAK = [0.14, 0.34, 0.28];
+const FLAT = [[168, 92, 50], [158, 169, 184], [201, 154, 68], [62, 57, 57]], STREAK = [0.14, 0.34, 0.28, 0.4];
 function flat(f) {
   if (f.flat) return; f.flat = true;
   const { width: w, height: h } = f.canvas, c = f.ctx; c.drawImage(f.plate, 0, 0, w, h);
@@ -178,7 +194,7 @@ function draw(f, rect) {
   gl.uniform2f(U.size, f.w, f.h); gl.uniform2f(U.texel, 1 / (f.mode ? Math.min(w, f.plate.width) : f.plate.width), 1 / (f.mode ? Math.min(h, f.plate.height) : f.plate.height));
   gl.uniform2f(U.tilt, f.tilt[0], f.tilt[1]); gl.uniform2f(U.from, ...f.from);
   gl.uniform3f(U.lamp, ...(f.lamp ?? local(lamp.x, lamp.y)), lamp.z); gl.uniform3f(U.eye, ...(f.lamp ? [f.w / 2, f.h / 2] : local(innerWidth / 2, innerHeight / 2 + 60)), 1000);
-  gl.uniform1f(U.power, lamp.power * (f.lamp ? 1 : lit)); gl.uniform1f(U.reveal, f.reveal); gl.uniform1f(U.seed, f.seed); gl.uniform1f(U.mode, f.mode); gl.uniform1f(U.kind0, f.metal); gl.uniform1f(U.mixed, f.mixed ? 1 : 0); gl.uniform1f(U.detail, f.mode ? 0.34 : 1.5); gl.uniform1f(U.lift, f.mode && f.mode < 3 ? 0.2 : f.mode === 3 ? 0.13 : f.lift + (!f.mode && f.w < 230 ? 0.1 : 0));
+  gl.uniform1f(U.power, lamp.power * (f.lamp ? 1 : lit)); gl.uniform1f(U.reveal, f.reveal); gl.uniform1f(U.seed, f.seed); gl.uniform1f(U.mode, f.mode); gl.uniform1f(U.kind0, f.metal); gl.uniform1f(U.mixed, f.mixed ? 1 : 0); gl.uniform3f(U.wave, ...(f.wave ?? [0, 0, 0])); gl.uniform1f(U.detail, f.mode ? 0.34 : 1.5); gl.uniform1f(U.lift, f.mode && f.mode < 3 ? 0.2 : f.mode === 3 ? 0.13 : f.lift + (!f.mode && f.w < 230 ? 0.1 : 0));
   gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, 3);
   f.ctx.globalCompositeOperation = "copy";
   f.ctx.drawImage(buffer, 0, buffer.height - h, w, h, 0, 0, w, h);

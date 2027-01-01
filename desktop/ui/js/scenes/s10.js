@@ -3,6 +3,8 @@ import { Place, at, clamp, lerp, part, ease, rng, track, ring, TAU } from "./fil
 import { INK, CREAM, sheet, path, high, ridge, groove, nail, rim, stroke } from "./ink.js";
 import { walker, reach, STAND, pose } from "./walker.js";
 
+/** How far the still picture reaches beyond the card. */
+export const STILL = { left: 2, top: 10, right: 2, bottom: 2 };
 export const TIMES = { turn: 0.28, hit: 1.5, blow: 3.02, seam: 3.92, open: 4.14, shut: 5.72, words: 6.15, end: 7.7, still: 4.56 };
 const T = TIMES, R = 62, CY = -18, N = 14, FLOOR = 44;
 export const sounds = [[T.turn * 0.3, "card"], [0.98, "cloth"], [T.hit, "drum", 0.5], [2.58, "cloth"], [T.blow, "drum", 1], [T.blow + 0.28, "wings"], [T.blow + 0.72, "drum", 0.62, 0.667], [T.open, "doors"], [T.shut, "shut"]];
@@ -169,11 +171,11 @@ export function finish(film, shut, s, turn, { come, gap = 0, free = false, far =
   if (shut < 0.72 && come > 0) film.print(turn.move(0, (1 - ease.out5(come)) * far), [-50, (sh.foot / f.w) * 100 - 84.5, 100, 120], { ink: film.plain, flat: [0.012, 0.011, 0.01] });
   if (on) {
     film.print(turn, card, { ...whole, ink: f.paper, wave, uncover, light: day });
-    film.print(turn, card, { ...whole, ink: f.over, plate: f.gold, kind: 3, detail: 1.5, grain: s.u, soak: 0, seed: 9, wave, uncover, heat, light: { lamp: [s.card.x - 15 * s.u, s.card.y - 40 * s.u, 90 * s.u], key: [0.9, 0.9, 0.9], room: [1, 1, 1], reach: 130 * s.u } });
+    film.print(turn, card, { ...whole, ink: f.over, plate: f.gold, kind: 3, worn: true, detail: 1.5, grain: s.u, soak: 0, seed: 9, wave, uncover, heat, light: { lamp: [s.card.x - 15 * s.u, s.card.y - 40 * s.u, 90 * s.u], key: [0.9, 0.9, 0.9], room: [1, 1, 1], reach: 130 * s.u } });
     film.print(turn, card, { ...whole, ink: f.text, wave, uncover, light: day });
   }
   const up = ease.out5(come), b = f.box, k = 100 / f.w, l = lerp(0.045, 1, plain), edge = (1 - plain) * part(come, 0, 0.3) * (0.3 + 0.7 * gap);
-  film.print(turn.move(0, (1 - up) * far, 2 * (1 - plain)), [b[0] * k - 50, b[1] * k - 84, b[2] * k, b[3] * k], { ink: f.figure, plate: f.metal, kind: 1, detail: 1.5, grain: s.u, soak: 0, clip: !on && !free, light: { lamp: [s.card.x - 15 * s.u, s.card.y - 40 * s.u, 90 * s.u], room: [l, l, l], key: times([0.9, 0.9, 0.9], plain), reach: 130 * s.u }, rim: edge > 0 ? { x: 0, y: -0.007, color: times(light, edge) } : null });
+  film.print(turn.move(0, (1 - up) * far, 2 * (1 - plain)), [b[0] * k - 50, b[1] * k - 84, b[2] * k, b[3] * k], { ink: f.figure, plate: f.metal, kind: 1, worn: true, detail: 1.5, grain: s.u, soak: 0, clip: !on && !free, light: { lamp: [s.card.x - 15 * s.u, s.card.y - 40 * s.u, 90 * s.u], room: [l, l, l], key: times([0.9, 0.9, 0.9], plain), reach: 130 * s.u }, rim: edge > 0 ? { x: 0, y: -0.007, color: times(light, edge) } : null });
 }
 
 /** Twelve letters leave the ring, and the frame. Hot metal first, then paper. */

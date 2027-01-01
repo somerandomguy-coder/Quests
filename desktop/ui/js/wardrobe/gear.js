@@ -13,7 +13,7 @@ const SAID = { head: "Head", scarf: "Scarf", cloak: "Cloak", body: "Body", limbs
 export const METAL = { ink: 0, bronze: 1, silver: 2, gold: 3, iron: 4, star: 5, daylight: 6 };
 
 /** One piece on its card. */
-export function pieceCard(g, w, h) { return el("span", { className: "w-stock", data: { metal: METAL[g.metal] } }, art.piece(g.id, Math.round(w - 14), Math.round(h - 16))); }
+export function pieceCard(g, w, h) { return el("span", { className: "w-stock", data: { metal: METAL[g.metal] } }, art.piece(g.later && g.name === g.later.name ? `${g.id}-later` : g.id, Math.round(w - 14), Math.round(h - 16))); }
 
 /** A hand of cards around the one that's worn: every other card keeps a strip to take hold of. With too many, a second row stands behind. */
 function spread(n, at, W, H, big) {

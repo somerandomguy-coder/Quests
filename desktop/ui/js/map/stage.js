@@ -1,5 +1,5 @@
 // The sheet of paper: the graphics card keeps the map as a picture, and only the light on it changes with the lamp.
-import { GROUND, DRAWING, ROAD, PIN, BACK, LIGHT, NOISE } from "./shaders.js";
+import { GROUND, DRAWING, ROAD, PIN, BACK, LIGHT, NOISE, part } from "./shaders.js";
 import { matrix, invert } from "./camera.js";
 import { draw, TINT } from "./drawings.js";
 import { clamp, lerp } from "./ink.js";
@@ -12,7 +12,6 @@ export class Stage {
     this.canvas = canvas;
     const gl = (this.gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: "low-power" }));
     if (!gl) throw new Error("This PC can't draw the map.");
-    this.programs = Object.fromEntries(Object.entries({ ground: GROUND, drawing: DRAWING, road: ROAD, pin: PIN, back: BACK, light: LIGHT }).map(([k, v]) => [k, this.program(v)]));
     this.sheet = [-400, -400, 400, 400];
     this.ring = [0, 0, 0, 0];
     this.spark = [0, 0, 1, 0]; // where gold is being laid, on the map
@@ -34,10 +33,23 @@ export class Stage {
     return { p, shaders, u: {} };
   }
 
+  /** Waits until the graphics process has done everything so far. A question asked before that makes the whole page wait for the answer. */
+  async settled() {
+    const gl = this.gl, sign = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!sign) return;
+    gl.flush();
+    for (let n = 0; n < 200 && !gl.isContextLost() && gl.getSyncParameter(sign, gl.SYNC_STATUS) !== gl.SIGNALED; n++) await wait(8);
+    gl.deleteSync(sign);
+  }
+
   /** Everything that takes time, in small steps, so that the page never stops for it. */
   async ready(rest = () => wait(0)) {
-    const gl = this.gl, ext = gl.getExtension("KHR_parallel_shader_compile"), all = Object.values(this.programs);
-    const noise = await makeNoise(rest);
+    const gl = this.gl;
+    await this.settled();
+    const ext = gl.getExtension("KHR_parallel_shader_compile"); await rest();
+    this.sharp = gl.getExtension("EXT_texture_filter_anisotropic"); await rest();
+    this.programs = { ...Object.fromEntries(Object.entries({ ground: GROUND, drawing: DRAWING, road: ROAD, pin: PIN }).map(([k, v]) => [k, [0, 1].map((n) => this.program(part(v, n)))])), back: this.program(BACK), light: this.program(LIGHT) };
+    const all = Object.values(this.programs).flat(), noise = await makeNoise(rest);
     this.noise = this.texture(gl.REPEAT);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, NOISE, NOISE, 0, gl.RGBA, gl.UNSIGNED_BYTE, noise);
     gl.generateMipmap(gl.TEXTURE_2D);
@@ -61,8 +73,9 @@ export class Stage {
     this.empty = gl.createVertexArray();
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.colour = this.texture(); this.surface = this.texture();
-    this.plain = gl.createFramebuffer();
+    this.plain = [gl.createFramebuffer(), gl.createFramebuffer()];
     if (ext) while (!all.every(({ p }) => gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR))) await wait(10);
+    await this.settled();
     for (const { p, u, shaders } of all) {
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(shaders.map((s) => gl.getShaderInfoLog(s)).join("\n") || gl.getProgramInfoLog(p));
       for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const { name } = gl.getActiveUniform(p, i); u[name] = gl.getUniformLocation(p, name); }
@@ -88,7 +101,7 @@ export class Stage {
 
   /** Room for more drawings. What's already there is copied on the graphics card. */
   allocate(depth) {
-    const gl = this.gl, old = this.atlas, had = this.depth, aniso = gl.getExtension("EXT_texture_filter_anisotropic");
+    const gl = this.gl, old = this.atlas, had = this.depth, aniso = this.sharp;
     this.atlas = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.atlas);
     gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 7, gl.RGBA8, PAGE, PAGE, depth);
@@ -196,9 +209,7 @@ export class Stage {
     this.view = [w, h, k];
     if (this.canvas.width === W && this.canvas.height === H && this.sized) return;
     this.canvas.width = W; this.canvas.height = H; this.sized = true;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.plain);
-    [this.colour, this.surface].forEach((t, i) => { gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0); });
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    [this.colour, this.surface].forEach((t, i) => { gl.bindFramebuffer(gl.FRAMEBUFFER, this.plain[i]); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); });
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
@@ -216,37 +227,36 @@ export class Stage {
   /** The map without light, kept until something on it changes. */
   drawPlain(camera) {
     const gl = this.gl, [w, h] = this.view, m = matrix(camera, w, h), line = Math.max(1, 0.62 / camera.zoom);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.plain);
+    const list = [...this.places.values()].filter((d) => d.live && (d.shown > 0 || d.pencil > 0) && this.plates.has(d.plate)).sort((a, b) => a.y - b.y), pins = this.pins.filter((p) => p.on > 0), roads = [...this.roads].sort((a, b) => a.gold - b.gold);
+    if (list.length) {
+      const data = new Float32Array(list.length * 16);
+      list.forEach((d, i) => { const { box, source, page } = this.plates.get(d.plate); data.set([d.x + box[0], d.y + box[1], box[2], box[3], ...source, ...d.tint, page, d.shown, d.pencil, d.fade, d.wash], i * 16); });
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.instances);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+    }
+    if (pins.length) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.pinBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pins.flatMap((p) => [p.x, p.y, p.r, p.on * (1 - this.lift)])), gl.DYNAMIC_DRAW);
+    }
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     this.bind(1, this.coasts[0]); this.bind(2, this.coasts[1]); this.bind(4, this.words); this.bind(3, this.atlas, gl.TEXTURE_2D_ARRAY);
     if (this.mips) { gl.generateMipmap(gl.TEXTURE_2D_ARRAY); this.mips = false; }
     this.bind(0, this.noise);
-    gl.disable(gl.BLEND);
-    this.use(this.programs.ground, m);
-    gl.bindVertexArray(this.empty);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.enable(gl.BLEND);
-    for (const r of [...this.roads].sort((a, b) => a.gold - b.gold)) {
-      this.use(this.programs.road, m, { uWeight: ["1f", line], uWide: ["1f", 7 * line], uWalked: ["1f", r.walked], uGold: ["1f", r.gold], uFade: ["1f", r.fade], uAhead: ["1f", this.ahead] });
-      gl.bindVertexArray(r.vao);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, r.count);
-    }
-    const list = [...this.places.values()].filter((d) => d.live && (d.shown > 0 || d.pencil > 0) && this.plates.has(d.plate)).sort((a, b) => a.y - b.y), data = new Float32Array(list.length * 16);
-    list.forEach((d, i) => { const { box, source, page } = this.plates.get(d.plate); data.set([d.x + box[0], d.y + box[1], box[2], box[3], ...source, ...d.tint, page, d.shown, d.pencil, d.fade, d.wash], i * 16); });
-    if (list.length) {
-      this.use(this.programs.drawing, m);
-      gl.bindVertexArray(this.drawingVao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.instances);
-      gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, list.length);
-    }
-    const pins = this.pins.filter((p) => p.on > 0);
-    if (pins.length) {
-      this.use(this.programs.pin, m);
-      gl.bindVertexArray(this.pinVao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.pinBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pins.flatMap((p) => [p.x, p.y, p.r, p.on * (1 - this.lift)])), gl.DYNAMIC_DRAW);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, pins.length);
+    for (const n of [0, 1]) {
+      const { ground, road, drawing, pin } = this.programs;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.plain[n]);
+      gl.disable(gl.BLEND);
+      this.use(ground[n], m);
+      gl.bindVertexArray(this.empty);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.enable(gl.BLEND);
+      for (const r of roads) {
+        this.use(road[n], m, { uWeight: ["1f", line], uWide: ["1f", 7 * line], uWalked: ["1f", r.walked], uGold: ["1f", r.gold], uFade: ["1f", r.fade], uAhead: ["1f", this.ahead] });
+        gl.bindVertexArray(r.vao);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, r.count);
+      }
+      if (list.length) { this.use(drawing[n], m); gl.bindVertexArray(this.drawingVao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, list.length); }
+      if (pins.length) { this.use(pin[n], m); gl.bindVertexArray(this.pinVao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, pins.length); }
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     return m;

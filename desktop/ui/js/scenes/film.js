@@ -67,6 +67,7 @@ export class Film {
       this.stack = gl.createVertexArray(); gl.bindVertexArray(this.stack); gl.bindBuffer(gl.ARRAY_BUFFER, this.corners); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); this.pile = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.pile);
       let o = 0; for (const [i, n] of [[1, 3], [2, 3], [3, 3], [4, 4], [5, 4], [6, 2]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 76, o); gl.vertexAttribDivisor(i, 1); o += n * 4; }
     }
+    if (needs.includes("ribbon")) { this.long = gl.createVertexArray(); gl.bindVertexArray(this.long); this.line = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.line); let o = 0; for (const [i, n] of [[0, 3], [1, 2], [2, 2], [3, 2]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 36, o); o += n * 4; } }
     gl.bindVertexArray(null);
     const one = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }); this.blank = this.picture(one);
     const g = one.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 1, 1); this.plain = this.picture(one);
@@ -116,14 +117,14 @@ export class Film {
   clip(on, grow = [0, 0, 0, 0]) { const w = on && this.window; this.set("uClipR", w ? w.round : -1); if (w) { const [a, b, c, d] = w.box; this.set("uClip", a - grow[0], b - grow[1], c + grow[2], d + grow[3]); this.set("uToCard", w.to); } }
 
   /** Draws a print. `box` is where it lies around its place: x, y, width, height. */
-  print(place, box, { ink, plate, kind = 3, detail = 1.5, alpha = 1, clip = true, grow, round = null, tint = [1, 1, 1], flat = null, wave = null, heat = [0, 0, 0], after = [1, 1], glow = 0, rim = null, cut = [0, 0, 1, 1], light = {}, seed = 4, fine = 1, grain = 1, soak = 1, boost = 1, uncover = false } = {}) {
+  print(place, box, { ink, plate, kind = 3, detail = 1.5, alpha = 1, clip = true, grow, round = null, tint = [1, 1, 1], flat = null, wave = null, heat = [0, 0, 0], after = [1, 1], glow = 0, rim = null, cut = [0, 0, 1, 1], light = {}, seed = 4, fine = 1, grain = 1, soak = 1, boost = 1, uncover = false, worn = false } = {}) {
     if (alpha < 0.003) return;
     const gl = this.gl, L = { ...this.light, ...light }, m = place.m; this.use("print"); this.camera(); gl.bindVertexArray(this.vao);
     this.set("uM", m); this.set("uBox", ...box); this.set("uUV", ...cut);
     const X = unit(m[0], m[1], m[2]), Y = unit(m[4], m[5], m[6]), Z = [X[1] * Y[2] - X[2] * Y[1], X[2] * Y[0] - X[0] * Y[2], X[0] * Y[1] - X[1] * Y[0]], s = Z[2] < 0 ? -1 : 1; this.set("uTurn", [...X, ...Y, Z[0] * s, Z[1] * s, Z[2] * s]);
     this.hold(0, ink ?? this.blank, "uInk"); this.hold(1, plate ?? this.blank, "uPlate"); this.set("uHas", ink ? 1 : 0, plate ? 1 : 0);
     if (plate) this.set("uTexel", fine / plate.w, fine / plate.h);
-    this.set("uKind", kind); this.set("uGrain", grain); this.set("uSoak", soak); this.set("uBoost", boost); this.set("uUncover", +uncover); this.set("uDetail", detail); this.set("uSeed", seed); this.set("uAlpha", alpha); this.set("uTint", ...tint); this.set("uFlat", ...(flat ?? [-1, 0, 0]));
+    this.set("uKind", kind); this.set("uGrain", grain); this.set("uSoak", soak); this.set("uBoost", boost); this.set("uUncover", +uncover); this.set("uWorn", +worn); this.set("uDetail", detail); this.set("uSeed", seed); this.set("uAlpha", alpha); this.set("uTint", ...tint); this.set("uFlat", ...(flat ?? [-1, 0, 0]));
     this.set("uLamp", ...L.lamp); this.set("uKey", ...L.key); this.set("uRoom", ...L.room); this.set("uLampR", L.reach);
     this.set("uRoundR", round ? round[4] : -1); if (round) this.set("uRound", ...round.slice(0, 4));
     this.set("uWave", ...(wave ?? [0, 0, 0, 0])); this.set("uHeat", ...heat); this.set("uAfter", ...after); this.set("uGlow", glow);
@@ -152,6 +153,16 @@ export class Film {
   }
   /** Fire along the x axis of `place`. */
   fire(place, box, { way, flow, time, wide = 1, alpha = 1 }) { const gl = this.gl; this.use("fire"); gl.bindVertexArray(this.vao); this.camera(); this.set("uM", place.m); this.set("uBox", ...box); this.set("uUV", 0, 0, 1, 1); this.set("uWay", ...way); this.set("uFlow", flow[0], flow[1], 0, 0); this.set("uTime", time); this.set("uWide", wide); this.set("uAlpha", alpha); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+
+  /** Falling water, as large as `box`. */
+  falls(place, box, { body, flow, line = [1e4, 0, 0, 0], rush = 0, tint = [1, 1, 1], sun = [0, 0, 0], alpha = 1, clip = true }) { if (alpha < 0.003) return; const gl = this.gl; this.use("falls"); gl.bindVertexArray(this.vao); this.camera(); this.set("uM", place.m); this.set("uBox", ...box); this.set("uUV", 0, 0, 1, 1); this.set("uBody", ...body, 0); this.set("uFlow", flow); this.set("uLine", ...line); this.set("uRush", rush); this.set("uTint", ...tint); this.set("uSun", ...sun); this.set("uAlpha", alpha); this.clip(clip); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+  /** Puts a long body on the graphics card: 9 numbers for each corner, two corners for each point of its curve. */
+  lay(data, n) { const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, this.line); gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, n * 9), gl.STREAM_DRAW); }
+  /** Draws the one that was laid down last, from one of its points to another. */
+  ribbon(from, to, { ink, plate, gold = [1e4, 1, 1], dark = [0, 0, 0], heat = [0, 0, 0], flat = null, shift = [0, 0, 0], tube = 0.5, detail = 1.2, fine = 1, grain = 1, alpha = 1, seed = 4, boost = 1, soak = 1, clip = false, light = {} }) {
+    const gl = this.gl, L = { ...this.light, ...light }; this.use("ribbon"); this.set("uBoost", boost); this.set("uSoak", soak); gl.bindVertexArray(this.long); this.camera(); this.hold(0, ink, "uInk"); this.hold(1, plate, "uPlate"); this.set("uTexel", fine / plate.w, fine / plate.h); this.set("uShift", ...shift); this.set("uGold", ...gold); this.set("uDark", ...dark); this.set("uHeat", ...heat); this.set("uFlat", ...(flat ?? [0, 0, 0, 0])); this.set("uTube", tube); this.set("uDetail", detail); this.set("uGrain", grain); this.set("uSeed", seed); this.set("uAlpha", alpha);
+    this.set("uLamp", ...L.lamp); this.set("uKey", ...L.key); this.set("uRoom", ...L.room); this.set("uLampR", L.reach); this.clip(clip); gl.drawArrays(gl.TRIANGLE_STRIP, from * 2, (to - from + 1) * 2); gl.bindVertexArray(this.vao);
+  }
 
   /** One spark for the next `flush`. `cover` 0 is pure light, 1 hides what's behind it. */
   dot(x, y, z, size, color, { cover = 0, long = 1, turn = 0 } = {}) { this.dots.push(x, y, z, size, long, turn, color[0], color[1], color[2], cover); }

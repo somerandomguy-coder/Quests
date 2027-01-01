@@ -1,13 +1,16 @@
 // The sounds of the scenes, made in code. Only loaded when somebody has turned sound on. Closed again after the scene.
 export class Speaker {
   constructor(audio = new AudioContext()) {
-    const a = (this.a = audio); this.next = 0; this.out = a.createGain(); this.out.gain.value = 0.8;
-    const press = a.createDynamicsCompressor(); press.threshold.value = -14; press.ratio.value = 5; this.out.connect(press).connect(a.destination);
+    const a = (this.a = audio); this.next = 0;
+    const press = (this.press = a.createDynamicsCompressor()); press.threshold.value = -14; press.ratio.value = 5; press.connect(a.destination);
     this.noise = a.createBuffer(1, a.sampleRate * 2, a.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     // A large stone room.
-    const n = Math.round(a.sampleRate * 2.6), room = a.createBuffer(2, n, a.sampleRate); for (let c = 0; c < 2; c++) { const r = room.getChannelData(c); let low = 0; for (let i = 0; i < n; i++) { const v = (Math.random() * 2 - 1) * (1 - i / n) ** 3.2; low += (v - low) * (0.5 - 0.4 * (i / n)); r[i] = low; } }
-    this.room = a.createConvolver(); this.room.buffer = room; const wet = a.createGain(); wet.gain.value = 0.5; this.room.connect(wet).connect(this.out);
+    const n = Math.round(a.sampleRate * 2.6), room = (this.hall = a.createBuffer(2, n, a.sampleRate)); for (let c = 0; c < 2; c++) { const r = room.getChannelData(c); let low = 0; for (let i = 0; i < n; i++) { const v = (Math.random() * 2 - 1) * (1 - i / n) ** 3.2; low += (v - low) * (0.5 - 0.4 * (i / n)); r[i] = low; } }
+    this.desk();
   }
+  desk() { const a = this.a, wet = a.createGain(); this.out = a.createGain(); this.out.gain.value = 0.8; this.out.connect(this.press); this.room = a.createConvolver(); this.room.buffer = this.hall; wet.gain.value = 0.5; this.room.connect(wet).connect(this.out); }
+  /** Silence, at once, also in the room. What comes after starts clean. */
+  hush(t) { this.out.gain.setTargetAtTime(0.0001, t, 0.018); this.desk(); }
   /** Plays what has come since the last call. */
   follow(sounds, t) { while (this.next < sounds.length && sounds[this.next][0] <= t) { const [, name, ...how] = sounds[this.next++]; this[name]?.(this.a.currentTime + 0.01, ...how); } }
   env(at, loud, up, length, hall = 0.5) { const g = this.a.createGain(); g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(loud, at + up); g.gain.exponentialRampToValueAtTime(0.0001, at + length); g.connect(this.out); if (hall) { const s = this.a.createGain(); s.gain.value = hall; g.connect(s).connect(this.room); } return g; }
@@ -32,6 +35,34 @@ export class Speaker {
   snap(t) { this.hiss(t, 2600, 700, 0.09, 0.3, { up: 0.003, q: 0.7 }); this.tone(t, 190, 90, 0.12, 0.16, { glide: 0.06 }); this.hiss(t + 0.08, 900, 420, 0.34, 0.07, { q: 0.6 }); }
   /** One horn, far off. */
   horn(t) { for (const [at, f, l] of [[0, 196, 0.55], [0.42, 293.7, 1.9]]) for (const d of [-0.6, 0.6]) this.tone(t + at, f + d, f + d, l, 0.05, { type: "sawtooth", through: 760, up: 0.16, hall: 1.5 }); }
+  /** So low that it's more felt than heard. */
+  breath(t, length = 1, k = 1) { this.hiss(t, 74, 128, length, 0.5 * k, { up: length * 0.45, q: 1.1, hall: 0.6 }); this.tone(t, 41, 34, length, 0.2 * k, { up: length * 0.4, hall: 0.3 }); this.hiss(t, 260, 430, length * 0.9, 0.035 * k, { up: length * 0.5, q: 0.7 }); }
+  /** Many small iron plates, one wave of them. */
+  scales(t, length = 0.7) { const n = Math.round(length * 46); for (let i = 0; i < n; i++) { const q = i / n, at = t + q * length + Math.random() * 0.02, side = (Math.random() * 2 - 1) * (0.2 + q * 0.7); this.hiss(at, 3400 - q * 1700, 2100 - q * 1000, 0.045, (0.03 + 0.05 * q) * (1 - q * 0.4), { up: 0.003, q: 2.2, hall: 0.35, pan: [side, side] }); } this.tone(t, 70, 46, length + 0.5, 0.2, { up: length * 0.6, hall: 0.6 }); }
+  sweep(t, length = 0.5) { this.hiss(t, 260, 1500, length, 0.24, { up: length * 0.6, q: 0.7 }); this.hiss(t + length * 0.55, 1300, 180, length * 1.3, 0.16, { up: length * 0.25, q: 0.7 }); }
+  /** Like a sail that tears. */
+  fire(t, length = 0.8) { this.hiss(t, 300, 640, length + 0.2, 0.62, { up: 0.06, q: 0.5, pan: [-0.5, 0.35] }); this.hiss(t + 0.03, 1500, 2600, length, 0.16, { up: 0.09, q: 0.6, pan: [-0.3, 0.5] }); this.tone(t, 62, 44, length + 0.2, 0.34, { up: 0.05 }); for (let i = 0; i < 16; i++) this.hiss(t + 0.06 + Math.random() * length, 2400 + Math.random() * 2200, 1500, 0.03, 0.1, { up: 0.002, q: 1.6, pan: [Math.random() - 0.3, Math.random()] }); }
+  /** One long thin ring. */
+  stroke(t) { this.hiss(t, 4200, 8200, 0.13, 0.07, { up: 0.05, q: 0.9, pan: [-0.7, 0.7] }); for (const [f, l, v] of [[2093, 2.8, 0.034], [3140, 2.2, 0.018], [4710, 1.3, 0.008]]) this.tone(t + 0.07, f, f * 0.999, l, v, { up: 0.03, hall: 1.2 }); }
+  split(t) { this.stone(t, 0.6); for (const [i, f] of [523, 784, 1047, 1568].entries()) this.tone(t + i * 0.025, f, f, 1.5, 0.036, { up: 0.012, hall: 1 }); this.hiss(t, 700, 2800, 0.42, 0.11, { up: 0.16 }); }
+  /** Falling plates, like coins on wood: many, then fewer. */
+  coins(t, length = 1.1) { for (let i = 0; i < 42; i++) { const q = (i / 42) ** 1.5, at = t + q * length + Math.random() * 0.03, side = Math.random() * 1.6 - 0.8, f = 1250 + Math.random() * 1900; this.tone(at, f, f * 0.99, 0.13 + Math.random() * 0.14, 0.02 * (1 - q * 0.5), { up: 0.002, type: "triangle", hall: 0.5 }); this.hiss(at, 820, 380, 0.05, 0.1 * (1 - q * 0.5), { up: 0.002, q: 1.2, pan: [side, side] }); } this.tone(t, 74, 38, 1.2, 0.34, { glide: 0.2, hall: 0.9 }); }
+  wood(t, n = 3) { for (let i = 0; i < n; i++) { this.tone(t + i * 0.05, 300 + i * 46, 210 + i * 36, 0.1, 0.1, { type: "triangle", glide: 0.04 }); this.hiss(t + i * 0.05, 1100, 500, 0.03, 0.09, { up: 0.002 }); } }
+  pen(t, length = 0.18) { this.hiss(t, 2800, 4300, length, 0.06, { up: length * 0.3, q: 1.3, hall: 0.2 }); this.hiss(t + length * 0.4, 5200, 3600, length * 0.7, 0.03, { q: 1.5, hall: 0.2 }); }
+  /** A bell, once. */
+  bell(t, k = 1, f = 392) { for (const [m, l, v] of [[0.5, 3, 0.07], [1, 2.8, 0.085], [1.19, 2.1, 0.05], [1.5, 1.6, 0.03], [2, 2, 0.05], [2.74, 1, 0.022], [3.76, 0.6, 0.014]]) this.tone(t, f * m, f * m * 0.999, l, v * k, { up: 0.003, hall: 0.9 }); this.hiss(t, 2600, 1500, 0.03, 0.1 * k, { up: 0.002 }); }
+  /** Falling water, louder and louder. */
+  water(t, length = 3) { this.hiss(t, 420, 520, length + 0.3, 0.2, { up: length * 0.85, q: 0.35, hall: 0.5 }); this.hiss(t, 1900, 2600, length + 0.3, 0.05, { up: length * 0.9, q: 0.4, hall: 0.4 }); this.tone(t, 52, 58, length + 0.3, 0.12, { up: length * 0.8 }); }
+  hop(t) { this.hiss(t, 700, 2100, 0.16, 0.09, { up: 0.03, q: 0.9, pan: [0.3, 0.4] }); this.tone(t, 320, 760, 0.13, 0.05, { up: 0.02 }); }
+  splash(t, k = 1) { this.hiss(t, 1500, 420, 0.42, 0.26 * k, { up: 0.008, q: 0.5, pan: [0.3, 0.35] }); this.tone(t, 210, 84, 0.2, 0.2 * k, { glide: 0.1 }); for (let i = 0; i < 8; i++) { const f = 700 + Math.random() * 1100; this.tone(t + 0.12 + Math.random() * 0.34, f, f * 1.5, 0.06, 0.022 * k, { up: 0.004 }); } }
+  /** Faster and faster upwards. */
+  rise(t, length = 0.8) { this.hiss(t, 380, 3600, length, 0.3, { up: length * 0.9, q: 0.55, hall: 0.3 }); this.tone(t, 110, 440, length, 0.06, { up: length * 0.85, type: "triangle", through: 900 }); }
+  /** One deep gong, with a slow shimmer in it. */
+  gong(t, k = 1) { for (const [f, l, v, up] of [[65, 3.6, 0.34, 0.01], [98.4, 3.2, 0.2, 0.02], [131.6, 3, 0.15, 0.05], [173, 2.5, 0.1, 0.12], [233, 2.2, 0.06, 0.2], [311, 1.9, 0.04, 0.28], [466, 1.4, 0.02, 0.34]]) for (const d of [-0.5, 0.6]) this.tone(t, f + d, f + d * 0.8, l, v * k * 0.55, { up, hall: 1 }); this.hiss(t, 300, 120, 0.16, 0.34 * k, { up: 0.004, q: 0.6 }); this.hiss(t + 0.1, 2400, 1100, 1.5, 0.035 * k, { up: 0.3, q: 0.6, hall: 1 }); }
+  /** Thunder that walks away. */
+  thunder(t, length = 2) { for (let i = 0; i < 9; i++) { const q = i / 9, at = t + q * length * 0.8 + Math.random() * 0.12, far = (1 - q) ** 1.3; this.hiss(at, 190 - 90 * q, 70, 0.5 + q * 0.5, 0.34 * far, { up: 0.05 + q * 0.16, q: 0.7, hall: 0.9, pan: [0.1 + q * 0.5, 0.3 + q * 0.6] }); } }
+  /** Single drops. */
+  drips(t, length = 1.2) { for (let i = 0; i < 13; i++) { const f = [1047, 1319, 1568, 2093, 2637][Math.floor(Math.random() * 5)], at = t + Math.random() ** 0.8 * length, side = Math.random() * 1.6 - 0.8; this.tone(at, f * 0.94, f, 0.5, 0.02, { up: 0.003, glide: 0.03, hall: 1.2 }); this.hiss(at, 2600, 3400, 0.02, 0.02, { up: 0.002, pan: [side, side] }); } }
   /** Ended early: everything goes quiet in a moment. */
   fade() { this.next = 1e9; this.out.gain.setTargetAtTime(0.0001, this.a.currentTime, 0.12); }
   stop() { this.fade(); setTimeout(() => this.a.close().catch(() => {}), 500); }

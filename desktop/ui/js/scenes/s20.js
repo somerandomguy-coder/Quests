@@ -4,6 +4,8 @@ import { INK, CREAM, RED, sheet, path, stroke } from "./ink.js";
 import { edge, warmUp, finish } from "./s10.js";
 import { parts, joints, inside, from, cloak, tails, feather, pennon } from "./rig.js";
 
+/** How far the still picture reaches beyond the card. */
+export const STILL = { left: 25, top: 9, right: 2, bottom: 25 };
 export const TIMES = { turn: 0.28, one: 1.46, two: 2.62, eye: 3.3, plant: 4.02, helm: 4.2, plume: 4.8, snap: 5.16, shut: 5.94, words: 6.35, end: 7.85, still: 5.12 };
 const T = TIMES, K = 1.2, FLOOR = 66, X0 = -5, HOLD = 0.18;
 export const sounds = [[T.turn * 0.3, "card"], [1.1, "cloth", 0.5], [T.one, "ring", 1], [T.one + 0.24, "plates", 1], [2.2, "cloth", 0.5], [T.two, "ring", 1, 1.335], [T.two + 0.2, "plates", 1], [3.5, "cloth", 1.5], [T.plant, "stone", 1], [T.helm + 0.16, "plates", 0.8], [T.helm + 0.3, "ring", 0.5, 0.75], [T.plume, "plume"], [T.plume, "horn"], [T.snap, "snap"], [5.5, "cloth", 2], [T.shut + 0.08, "ring", 0.6, 1.5]];

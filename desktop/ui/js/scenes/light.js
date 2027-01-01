@@ -56,13 +56,23 @@ vec3 iron(vec2 slope, vec2 px, float deep, vec3 P){
   float room = .34 + .42*smoothstep(-.3,.7,-r.y+.35*r.x) + .5*smoothstep(.14,.0,abs(r.x-.28));
   return mix(vec3(.10,.104,.122)*room*uRoom*1.5 + vec3(.72,.75,.82)*(pow(d,4.)*.17 + pow(d,24.)*.62)*lit + pow(d,150.)*1.1*lit, vec3(.012,.012,.015), deep*.75);
 }
+// The same metal as the hero page draws it, for the portrait at the end.
+vec3 worn(vec2 slope, vec2 px, float deep, vec3 P, vec2 wide){
+  vec2 q = px*.085+uSeed; vec2 rough = vec2(noise(q+vec2(.5,0.))-noise(q-vec2(.5,0.)), noise(q+vec2(0.,.5))-noise(q-vec2(0.,.5)))*.9 + (vec2(noise(px*.8+uSeed),noise(px*.8+uSeed+17.))-.5)*.22;
+  vec3 r = bounce(slope*1.25 + rough*.22, P); float d = max(dot(r,normalize(uLamp-P)),0.), h = -r.y+.35*r.x, room = .92 + .85*smoothstep(-.5,.7,h) + .55*smoothstep(.16,.0,abs(r.x-.27));
+  vec3 c = vec3(.215,.202,.206)*(room*uRoom + (pow(d,3.)*.80 + pow(d,12.))*lit) + vec3(.80,.86,.98)*pow(d,80.)*.30*lit;
+  c = c/(1.+max(c-.40,0.)*1.2)*(.88+.24*noise(px*.07+uSeed*2.));
+  vec2 far = uLamp.xy-P.xy; float halo = smoothstep(.49,.24,wide.g/max(wide.r,.01))*wide.r, heat = (.20 + 1.15/(1.+dot(far,far)/15000.))*uKey.r;
+  c = mix(c, vec3(.085,.035,.022)*uRoom, deep*.85);
+  return c + vec3(1.,.36,.10)*(deep*.85 + halo*.20)*heat + vec3(1.,.74,.34)*deep*deep*max(heat-.62,0.)*.75;
+}
 vec3 metal(float kind, vec2 slope, vec2 px, float deep, vec3 P){ return kind < 1.5 ? bronze(slope,px,deep,P) : kind < 2.5 ? silver(slope,px,deep,P) : kind < 3.5 ? gold(slope,px,deep,P) : iron(slope,px,deep,P); }`;
 
 /** A print: ink and paper from one picture, metal from a plate under it (red: how much, green: how high). */
 const PRINT = `${TOOLS}${METAL}
 in vec2 uv, loc; in vec3 world; out vec4 result;
 uniform sampler2D uInk, uPlate; uniform vec2 uHas, uTexel, uView; uniform float uBoost, uSoak, uGrain, uKind, uDetail, uLampR, uAlpha, uScale, uEdge, uClipR, uRoundR, uGlow;
-uniform float uUncover; uniform vec4 uClip, uRound, uWave, uRim; uniform mat3 uToCard; uniform vec3 uTint, uHeat, uRimColor, uFlat; uniform vec2 uAfter;
+uniform float uUncover, uWorn; uniform vec4 uClip, uRound, uWave, uRim; uniform mat3 uToCard; uniform vec3 uTint, uHeat, uRimColor, uFlat; uniform vec2 uAfter;
 void main(){
   float show = uAlpha;
   if (uRoundR >= 0.) { float d = box(loc, uRound, uRoundR); show *= clamp(.5 - d/max(fwidth(d),.0001), 0., 1.); }
@@ -81,7 +91,7 @@ void main(){
       vec2 slope = vec2(texture(uPlate,uv+vec2(uTexel.x,0)).g - texture(uPlate,uv-vec2(uTexel.x,0)).g, texture(uPlate,uv+vec2(0,uTexel.y)).g - texture(uPlate,uv-vec2(0,uTexel.y)).g)*uDetail;
       float deep = smoothstep(.47,.16,t.g/max(amount,.01));
       float which = floor(texelFetch(uPlate, ivec2(uv*vec2(textureSize(uPlate,0))), 0).b*255./40. + .5); // blue can say which metal
-      vec3 m = metal(which > .5 ? which : uKind, slope, loc*uGrain, deep, world)*uTint*uBoost;
+      float kind = which > .5 ? which : uKind; vec3 m = (uWorn > .5 && kind > 3.5 ? worn(slope, loc*uGrain, deep, world, textureLod(uPlate, uv, 3.2).rg) : metal(kind, slope, loc*uGrain, deep, world))*uTint*uBoost;
       float line = clamp(length(slope)*1.5, 0., 1.);
       m += uHeat*hot*(.25 + 1.5*line) + uHeat*uGlow*front*line;
       c = m*amount*(1.-a) + c; a = amount*(1.-a) + a;
@@ -195,6 +205,67 @@ void main(){
   result = vec4(c*a, a)*uAlpha;
 }`;
 
+/** Falling water, in flat tones with ink lines. `way()` is the line of ink that somebody draws through it: the water goes around it. */
+const FALLS = `${TOOLS}
+in vec2 uv, loc; in vec3 world; out vec4 result;
+uniform vec4 uLine, uBody, uClip; uniform vec3 uTint, uSun; uniform float uFlow, uAlpha, uScale, uClipR, uRush; uniform vec2 uView; uniform mat3 uToCard;
+// line: how high the ink has come, half its width, how much the water gives way, its strength. body: top, foot, half its width, -
+float way(float y){ float q = clamp((58.-y)/134., 0., 1.); return mix(16., 0., q) + sin(q*6.2832)*12.*(1.-q); }
+float step_(float a, float v){ float w = fwidth(v)*.8 + .0015; return smoothstep(a-w, a+w, v); }
+void main(){
+  float show = uAlpha;
+  if (uClipR >= 0.) { vec2 s = gl_FragCoord.xy/uScale - uView*.5; vec3 q = uToCard*vec3(s.x, -s.y, 1.); float d = box(q.xy/q.z, uClip, uClipR); show *= clamp(.5 - d/max(fwidth(d),.0001), 0., 1.); }
+  float x = loc.x, y = loc.y, px = fwidth(x);
+  float side = uBody.z + (noise(vec2(y*.11, 4. + step(0.,x)*9.)) - .5)*9. + (noise(vec2(y*.5 - uFlow*.12, 2.)) - .5)*2.; show *= clamp((side - abs(x))/px + .5, 0., 1.);
+  float lip = uBody.x + (noise(vec2(x*.16, 7.)) - .5)*3.; show *= clamp((y - lip)/fwidth(y) + .5, 0., 1.);
+  if (show < .003) discard;
+  float there = smoothstep(uLine.x - 2., uLine.x + 7., y)*uLine.w*step(y, 62.), d = x - way(y), wide = uLine.y*(.72 + .5*noise(vec2(y*.07, 3.)))*smoothstep(uLine.x - 4., uLine.x + 16., y);
+  float sx = x - sign(d)*uLine.z*there*exp(-abs(d)/9.) + (noise(vec2(x*.09, y*.018 - uFlow*.004)) - .5)*4.;
+  float fall = y - uFlow, deep = smoothstep(uBody.x, uBody.y, y);
+  // Broad sheets of water, in four flat tones.
+  float sheet = noise(vec2(sx*.15, (y - uFlow*.72)*.0085))*.55 + noise(vec2(sx*.47 + 31., (y - uFlow*.9)*.014))*.3 + noise(vec2(sx*1.35 + 7., fall*.02))*.15;
+  sheet += (1. - smoothstep(0., 9., y - lip))*.22 + smoothstep(uBody.y - 26., uBody.y, y)*.2;
+  vec3 c = vec3(.155,.235,.225); c = mix(c, vec3(.30,.415,.385), step_(.40, sheet)); c = mix(c, vec3(.52,.635,.58), step_(.515, sheet)); c = mix(c, vec3(.875,.9,.82), step_(.64, sheet));
+  // Lines of ink that run down with it, and thin light ones.
+  float n1 = noise(vec2(sx*.95 + 3., fall*.0125)), n2 = noise(vec2(sx*1.7 + 40., (y - uFlow*1.14)*.0145)), w1 = .018 + .03*noise(vec2(sx*.3, fall*.03)), a1 = 1. - smoothstep(w1, w1 + fwidth(n1) + .008, abs(n1 - .5)), a2 = 1. - smoothstep(.012, .012 + fwidth(n2) + .008, abs(n2 - .5));
+  float fine = clamp(1.3 - px*1.7, 0., 1.);
+  c = mix(c, vec3(.9,.92,.85), a2*.75*fine); c = mix(c, vec3(.055,.085,.085), a1*mix(.55, .95, fine));
+  // Very fast: everything turns into long straight strokes.
+  if (uRush > 0.) { float r1 = noise(vec2(sx*1.15 + 11., fall*.0016)), r2 = noise(vec2(sx*2.6 + 50., fall*.0024)); vec3 f = mix(vec3(.15,.23,.215), vec3(.54,.64,.585), step_(.49, r1)); f = mix(f, vec3(.88,.9,.82), step_(.645, r2)); f = mix(f, vec3(.045,.07,.07), step_(.655, noise(vec2(sx*1.9 + 90., fall*.002)))); c = mix(c, f, uRush); }
+  // The ink: thick at its foot, with the hairs of the brush in it higher up. The water foams along it.
+  {
+    float e = abs(d) - wide, hair = noise(vec2(d*2.7 + 5., y*.045 + uFlow*.0)), dry = smoothstep(40., -70., y)*.5, ink = (1. - smoothstep(-px*.7, px*.7, e + (noise(vec2(y*.6, sign(d)*4.)) - .5)*1.1))*(1. - step_(1. - dry*.62, hair)*.9);
+    float curl = noise(vec2(y*.62 - uFlow*.2, sign(d)*7. + d*.2))*.7 + noise(vec2(y*1.5 - uFlow*.34, sign(d)*3. + d*.4))*.3, foam = step_(.34, curl - abs(e - .3 - curl*.9)*.5);
+    c = mix(c, vec3(.95,.96,.9), foam*there*.95); c = mix(c, vec3(.035,.032,.036), ink*there);
+  }
+  c *= uTint*(1. - deep*.22); c += uSun*(1. - deep)*(.25 + .75*smoothstep(.45, .7, sheet));
+  result = vec4(c, 1.)*show;
+}`;
+
+/** A long body along a curve: a picture that repeats, lit like something round. Before `uGold.x` it's gold, after it only a dark shape. */
+const RIBBON_V = `#version 300 es
+layout(location=0) in vec3 iP; layout(location=1) in vec2 iUv; layout(location=2) in vec2 iT; layout(location=3) in vec2 iMore;
+uniform vec3 uCam, uShift; uniform vec2 uView; uniform float uFar; out vec2 uv, loc; out vec3 world; out vec2 along; out float shade, far_;
+void main(){ uv = vec2(iUv.x, iUv.y*.5 + .5); loc = vec2(iMore.x, iUv.y*20.); along = iT; shade = iMore.y; far_ = iMore.x; world = iP + uShift; vec2 p = (world.xy - uCam.xy)*uCam.z; gl_Position = vec4(p*2./uView*vec2(1., -1.), 0., 1. - world.z*uCam.z/uFar); }`;
+const RIBBON = `${TOOLS}${METAL.replace("uniform mat3 uTurn;", "mat3 vTurned;").replaceAll("uTurn", "vTurned")}
+in vec2 uv, loc, along; in vec3 world; in float shade, far_; out vec4 result;
+uniform sampler2D uInk, uPlate; uniform vec2 uTexel, uView; uniform float uLampR, uDetail, uGrain, uAlpha, uTube, uScale, uClipR, uBoost, uSoak; uniform vec3 uGold, uHeat, uDark; uniform vec4 uFlat, uClip; uniform mat3 uToCard;
+void main(){
+  vec4 ink = texture(uInk, uv), t = texture(uPlate, uv); float a = max(ink.a, t.r)*uAlpha;
+  if (uClipR >= 0.) { vec2 s = gl_FragCoord.xy/uScale - uView*.5; vec3 q = uToCard*vec3(s.x, -s.y, 1.); float d = box(q.xy/q.z, uClip, uClipR); a *= clamp(.5 - d/max(fwidth(d),.0001), 0., 1.); }
+  if (a < .003) discard;
+  if (uFlat.a > 0.) { result = vec4(uFlat.rgb, 1.)*a*uFlat.a; return; }
+  vec2 T = normalize(along); vTurned = mat3(vec3(T, 0.), vec3(-T.y, T.x, 0.), vec3(0., 0., 1.));
+  vec3 to = uLamp - world; lit = uKey*(uLampR*uLampR/(dot(to,to) + uLampR*uLampR));
+  float v = uv.y*2. - 1., round_ = clamp((v + .12)/.8, -1., 1.); vec2 slope = vec2(texture(uPlate,uv+vec2(uTexel.x,0)).g - texture(uPlate,uv-vec2(uTexel.x,0)).g, texture(uPlate,uv+vec2(0,uTexel.y)).g - texture(uPlate,uv-vec2(0,uTexel.y)).g)*uDetail; slope.y += round_*uTube;
+  float which = floor(texelFetch(uPlate, ivec2(fract(uv)*vec2(textureSize(uPlate,0))), 0).b*255./40. + .5);
+  vec3 m = metal(which > .5 ? which : 3., slope, loc*uGrain, smoothstep(.47,.16,t.g/max(t.r,.01)), world)*uBoost;
+  vec3 c = ink.rgb*(uRoom + lit*uSoak)*(1. - .35*round_*round_)*ink.a + m*t.r*(1. - ink.a); c /= max(max(ink.a, t.r), .01); c *= shade;
+  float on = smoothstep(uGold.x + uGold.y, uGold.x - uGold.y*.2, far_), hot = on*smoothstep(uGold.x - uGold.z, uGold.x, far_);
+  c = mix(uDark, c, on) + uHeat*hot*(.18 + 1.4*t.r*(1. - ink.a));
+  result = vec4(c, 1.)*a;
+}`;
+
 const FULL = `#version 300 es
 layout(location=0) in vec2 a; out vec2 uv; void main(){ uv = a; gl_Position = vec4(a*2.-1., 0., 1.); }`;
 /** What's brighter than paper glows. */
@@ -224,4 +295,4 @@ void main(){
 
 export const SHADERS = { print: [QUAD, PRINT], cloth: [QUAD, CLOTH], dots: [DOTS_V, DOTS], beam: [QUAD, BEAM], bright: [FULL, BRIGHT], down: [FULL, DOWN], up: [FULL, UP], rays: [FULL, RAYS], lens: [FULL, LENS] };
 /** Only some scenes need these. They name them in `needs`. */
-export const MORE = { leaf: [LEAF_V, LEAF], fire: [QUAD, FIRE] };
+export const MORE = { leaf: [LEAF_V, LEAF], fire: [QUAD, FIRE], falls: [QUAD, FALLS], ribbon: [RIBBON_V, RIBBON] };

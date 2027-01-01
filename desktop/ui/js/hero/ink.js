@@ -8,7 +8,7 @@ export function rng(seed) { let a = seed * 7919 + 11; return () => { a = (a + 0x
 /** A canvas that counts in CSS pixels. */
 export function fit(canvas, w, h) {
   const k = dpr(); canvas.width = Math.round(w * k); canvas.height = Math.round(h * k); canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
-  const g = canvas.getContext("2d"); g.scale(k, k); g.imageSmoothingQuality = "high"; return g;
+  const g = canvas.getContext("2d", { willReadFrequently: true }); g.scale(k, k); g.imageSmoothingQuality = "high"; return g; // without the graphics card, which would stop for every new sort of line the first time
 }
 
 /** Wedges that run at a point, in bundles, as a hand draws them. Calls `line(path, i)` for each. */
